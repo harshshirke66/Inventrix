@@ -50,11 +50,13 @@ Types:
 - "area": any other marked floor zone (work cell, clear area, caution area, crossing).
   Put its meaning from the legend in "name".
 - "dock": a loading door. "office": one box per room. "entrance": a person door.
+- "forklift", "worker", "extinguisher": one box for each one drawn or visible inside the walls.
 
 Rules:
 - Count carefully: one element for each separate item you can see, with no extras and none missing.
 - Never turn a conveyor, lane, vehicle, person, extinguisher or legend into a rack.
-- Ignore titles, legends, margins and vehicles outside the walls.
+- Ignore legend swatches, even when they look like one of the types.
+- Ignore titles, legends, margins and trucks outside the walls.
 - "shelves" and "bins" apply to storage types only. Estimate them if they are not visible.
 """
 

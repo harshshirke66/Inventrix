@@ -20,12 +20,17 @@ export const ELEMENT_STYLES: Record<ElementType, { label: string; fill: string; 
   dock: { label: "Loading Dock", fill: "#e2e8f0", stroke: "#475569" },
   office: { label: "Office", fill: "#f1f5f9", stroke: "#94a3b8" },
   entrance: { label: "Entrance", fill: "#dcfce7", stroke: "#16a34a" },
+  forklift: { label: "Forklift", fill: "#fde047", stroke: "#a16207" },
+  worker: { label: "Worker", fill: "#bef264", stroke: "#4d7c0f" },
+  extinguisher: { label: "Fire Extinguisher", fill: "#fca5a5", stroke: "#dc2626" },
 };
 
 const WIDTH = 1000;
 
 /** Floor markings go underneath so they never hide racks. */
 const LAYER: Partial<Record<ElementType, number>> = { area: 0, lane: 1 };
+
+const UNLABELLED = new Set<ElementType>(["lane", "conveyor", "worker", "extinguisher"]);
 
 function drawOrder(elements: LayoutElement[]) {
   return [...elements].sort((a, b) => (LAYER[a.type] ?? 2) - (LAYER[b.type] ?? 2));
@@ -134,7 +139,7 @@ export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: F
               transform={vertical ? `rotate(-90 ${x + w / 2} ${y + h / 2})` : undefined}
               style={{ userSelect: "none" }}
             >
-              {el.type === "lane" || el.type === "conveyor" ? "" : caption(el)}
+              {UNLABELLED.has(el.type) ? "" : caption(el)}
               {used === undefined ? "" : ` ${used}%`}
             </text>
           </g>

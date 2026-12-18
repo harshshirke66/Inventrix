@@ -79,17 +79,20 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     renderer.domElement.style.display = "block";
     renderer.domElement.style.touchAction = "none";
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#eef2f7");
-    scene.add(new THREE.HemisphereLight("#ffffff", "#a8a29e", 1.7));
-    const sun = new THREE.DirectionalLight("#fff7ed", 1.9);
+    scene.background = new THREE.Color("#cfe3f5");
+    scene.fog = new THREE.Fog("#cfe3f5", 260, 700);
+    scene.add(new THREE.HemisphereLight("#ffffff", "#8d8a80", 2));
+    const sun = new THREE.DirectionalLight("#fff1dc", 2.6);
     sun.position.set(40, 80, 30);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.bias = -0.0005;
     Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, far: 220 });
     scene.add(sun);
@@ -240,8 +243,8 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
         controls.target.lerp(current.flight.target, 0.12);
         if (camera.position.distanceTo(current.flight.position) < 0.3) current.flight = null;
       }
-      current.built?.animate(time / 1000);
       controls.update();
+      current.built?.animate(time / 1000, camera);
       renderer.render(scene, camera);
     });
 

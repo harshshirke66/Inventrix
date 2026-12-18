@@ -12,6 +12,9 @@ export const ELEMENT_TYPES = [
   "dock",
   "office",
   "entrance",
+  "forklift",
+  "worker",
+  "extinguisher",
 ] as const;
 
 export type ElementType = (typeof ELEMENT_TYPES)[number];
@@ -56,6 +59,9 @@ const OTHER_PREFIX = {
   dock: "DOCK-",
   office: "OFFICE-",
   entrance: "GATE-",
+  forklift: "FORKLIFT-",
+  worker: "WORKER-",
+  extinguisher: "EXT-",
 } as const;
 
 export function isStorage(type: ElementType): type is StorageType {

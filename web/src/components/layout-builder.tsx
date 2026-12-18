@@ -113,6 +113,7 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
   function add(type: ElementType) {
     const id = `el-${Date.now()}`;
     const storage = isStorage(type);
+    const small = type === "forklift" || type === "worker" || type === "extinguisher";
     onChange({
       ...layout,
       elements: [
@@ -124,8 +125,8 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
           // Step sideways so newly added items do not stack on top of each other.
           x: 4 + (layout.elements.length % 8) * 11,
           y: 40,
-          w: storage ? 8 : 16,
-          h: storage ? 25 : 10,
+          w: small ? 3 : storage ? 8 : 16,
+          h: small ? 5 : storage ? 25 : 10,
           shelves: type === "cold" || type === "pallet" ? 1 : 4,
           bins: type === "cold" ? 1 : type === "pallet" ? 4 : 3,
         },

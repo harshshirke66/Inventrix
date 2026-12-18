@@ -16,7 +16,7 @@ describe("Warehouse floor layout", () => {
         { type: "rack", x: 60, y: 10, w: 10, h: 30, shelves: 3, bins: 2 },
         { type: "rack", x: 10, y: 10, w: 10, h: 30, shelves: 99, bins: 0 },
         { type: "cold", x: 95, y: 80, w: 20, h: 10 },
-        { type: "forklift", x: 1, y: 1, w: 5, h: 5 },
+        { type: "truck", x: 1, y: 1, w: 5, h: 5 },
         null,
       ],
     });
