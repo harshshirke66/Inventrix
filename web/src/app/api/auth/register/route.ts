@@ -7,7 +7,7 @@ import {
 } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api-response";
-import { hasPermission, USER_ROLES, type UserRole } from "@/lib/rbac";
+import { resolveSignup, USER_ROLES, type UserRole } from "@/lib/rbac";
 
 const registerSchema = z.object({
   email: z.string().trim().email("Valid email is required"),
@@ -25,7 +25,6 @@ export async function POST(request: Request) {
     const userCount = await prisma.user.count();
     const isBootstrap = userCount === 0;
     const session = await getSessionFromRequest(request);
-    const isAdminCreate = Boolean(session && hasPermission(session.role, "users:manage"));
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -33,11 +32,11 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await hashPassword(parsed.password);
-    const assignedRole = isBootstrap
-      ? "ADMIN"
-      : isAdminCreate
-        ? (parsed.role ?? "WAREHOUSE_OPERATOR")
-        : "WAREHOUSE_MANAGER";
+    const { role: assignedRole, isAdminCreate } = resolveSignup({
+      isBootstrap,
+      sessionRole: session?.role,
+      requestedRole: parsed.role,
+    });
 
     const user = await prisma.user.create({
       data: {

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { signSessionToken, verifySessionToken } from "../auth";
 import { hashPassword, verifyPassword } from "../password";
-import { hasPermission } from "../rbac";
+import { hasPermission, resolveSignup } from "../rbac";
 
 describe("Authentication & Password Hashing", () => {
   it("hashes and verifies passwords correctly", async () => {
@@ -45,5 +45,26 @@ describe("RBAC Permissions", () => {
 
     assert.equal(hasPermission("WAREHOUSE_MANAGER", "warehouses:write"), true);
     assert.equal(hasPermission("WAREHOUSE_MANAGER", "procurement:approve"), false);
+  });
+});
+
+describe("Signup role", () => {
+  it("treats a request without a role as a public signup, even with an admin signed in", () => {
+    assert.deepEqual(resolveSignup({ isBootstrap: false, sessionRole: "ADMIN" }), {
+      role: "WAREHOUSE_MANAGER",
+      isAdminCreate: false,
+    });
+  });
+
+  it("lets only an admin choose the role, and makes the first account admin", () => {
+    assert.deepEqual(
+      resolveSignup({ isBootstrap: false, sessionRole: "ADMIN", requestedRole: "WAREHOUSE_OPERATOR" }),
+      { role: "WAREHOUSE_OPERATOR", isAdminCreate: true }
+    );
+    assert.equal(
+      resolveSignup({ isBootstrap: false, requestedRole: "ADMIN" }).role,
+      "WAREHOUSE_MANAGER"
+    );
+    assert.equal(resolveSignup({ isBootstrap: true }).role, "ADMIN");
   });
 });

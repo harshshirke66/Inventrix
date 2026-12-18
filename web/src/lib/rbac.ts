@@ -110,3 +110,20 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   WAREHOUSE_OPERATOR: "Warehouse Operator",
   PROCUREMENT_MANAGER: "Procurement Manager",
 };
+
+/**
+ * Role for a new account. An admin adding a teammate always names a role; a request without
+ * one is a public signup, even if an admin happens to be signed in on that browser.
+ */
+export function resolveSignup(input: {
+  isBootstrap: boolean;
+  sessionRole?: UserRole;
+  requestedRole?: UserRole;
+}): { role: UserRole; isAdminCreate: boolean } {
+  const { isBootstrap, sessionRole, requestedRole } = input;
+  const isAdminCreate = Boolean(
+    requestedRole && sessionRole && hasPermission(sessionRole, "users:manage")
+  );
+  if (isBootstrap) return { role: "ADMIN", isAdminCreate };
+  return { role: isAdminCreate ? requestedRole! : "WAREHOUSE_MANAGER", isAdminCreate };
+}
