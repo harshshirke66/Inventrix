@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, Send, ShoppingCart, Truck, X } from "lucide-react";
+import { Plus, Send, ShoppingCart, Trash2, Truck, X } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { dispatchProgress } from "@/lib/order-progress";
 import { Badge } from "@/components/ui/badge";
@@ -99,6 +99,11 @@ export default function VendorsPage() {
           ? `Invite emailed to ${r.email}.`
           : `Email not sent. Give ${r.email} this temporary password: ${r.temporaryPassword}`
       ),
+  });
+
+  const remove = useMutation({
+    mutationFn: (v: Vendor) => apiFetch(`/api/suppliers/${v.id}`, { method: "DELETE" }),
+    onSuccess: (_, v) => setMessage(`${v.name} deleted.`),
   });
 
   const list = vendors.data?.suppliers ?? [];
@@ -209,6 +214,24 @@ export default function VendorsPage() {
                     <Button size="sm" onClick={() => setOrdering(ordering === v.id ? "" : v.id)}>
                       <ShoppingCart className="h-3.5 w-3.5" />
                       {ordering === v.id ? "Cancel order" : "New order"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Delete ${v.name}`}
+                      disabled={remove.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Delete ${v.name}? Their sign-in stops working. Past orders stay in the Orders tab.`
+                          )
+                        ) {
+                          remove.mutate(v);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                      Delete
                     </Button>
                   </div>
                 </div>

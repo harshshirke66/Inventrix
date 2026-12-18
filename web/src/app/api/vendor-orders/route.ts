@@ -50,7 +50,9 @@ export async function POST(request: Request) {
     const { supplierId, items, notes } = orderSchema.parse(await request.json());
 
     const [supplier, products] = await Promise.all([
-      prisma.supplier.findFirst({ where: { id: supplierId, orgId: session.orgId } }),
+      prisma.supplier.findFirst({
+        where: { id: supplierId, orgId: session.orgId, isActive: true },
+      }),
       prisma.product.findMany({
         where: { id: { in: items.map((i) => i.productId) }, orgId: session.orgId },
         select: { id: true, name: true, unitOfMeasure: true },

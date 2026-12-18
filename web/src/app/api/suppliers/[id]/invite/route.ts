@@ -9,7 +9,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     const session = await requireAuth(request, "suppliers:write");
     const { id } = await context.params;
-    const supplier = await prisma.supplier.findFirst({ where: { id, orgId: session.orgId } });
+    const supplier = await prisma.supplier.findFirst({
+      where: { id, orgId: session.orgId, isActive: true },
+    });
     if (!supplier) return apiError("Supplier not found", 404);
     const email = supplier.email?.trim().toLowerCase();
     if (!email) return apiError("Add an email address for this supplier first", 400);

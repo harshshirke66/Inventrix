@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   try {
     const session = await requireAuth(request, "suppliers:read");
     const suppliers = await prisma.supplier.findMany({
-      where: { orgId: session.orgId },
+      where: { orgId: session.orgId, isActive: true },
       orderBy: { name: "asc" },
       include: {
         supplierProducts: {
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
     const parsed = createSupplierSchema.parse(body);
     const existing = await prisma.supplier.findFirst({
-      where: { orgId: session.orgId, name: { equals: parsed.name, mode: "insensitive" } },
+      where: { orgId: session.orgId, isActive: true, name: { equals: parsed.name, mode: "insensitive" } },
     });
     if (existing) {
       return apiError("A supplier with this name already exists", 409);
