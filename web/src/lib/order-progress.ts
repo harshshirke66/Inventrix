@@ -32,3 +32,7 @@ export function daysLate(
   const arrival = order.expectedAt ? Math.max(day(order.expectedAt), now) : now;
   return Math.max(0, arrival - day(order.deadlineAt));
 }
+
+/** Today in India, where the vendors are; "in two days" is counted from here. */
+export const indiaToday = (now: Date = new Date()) =>
+  new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);

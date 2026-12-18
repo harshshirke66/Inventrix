@@ -4,13 +4,14 @@ import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { sendOrderMail } from "@/lib/mailer";
 import { describeQuantity, PACK_TYPES } from "@/lib/packing";
-import { chaseLateOrder } from "@/lib/order-calls";
+import { chaseLateOrder, expireStaleCalls } from "@/lib/order-calls";
 
 /** Every order placed with a vendor, with how much of it they say has left. */
 export async function GET(request: Request) {
   try {
     const session = await requireAuth(request, "procurement:read");
-    // There is no scheduler: a buyer looking at orders is what notices a late one while the
+    await expireStaleCalls({ supplier: { orgId: session.orgId } });
+    // A buyer looking at orders also notices a late one between the scheduled checks, while the
     // vendor's app is closed. A failure here must not hide the list.
     await chaseLateOrder({ orgId: session.orgId }).catch((error) =>
       console.error("Late order follow-up failed:", error)

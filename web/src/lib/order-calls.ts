@@ -1,15 +1,32 @@
 import { prisma } from "@/lib/db";
-import { daysLate, isCallingHour } from "@/lib/order-progress";
+import { daysLate, indiaToday, isCallingHour } from "@/lib/order-progress";
 import { describeQuantity } from "@/lib/packing";
 import { sendCallPush } from "@/lib/push";
 
 /** How long a call waits to be answered: long enough to open the app from a notification. */
 export const RING_MS = 5 * 60_000;
+/** Longer than any real call lasts: ringing time plus the voice pass's 15 minutes. */
+const CALL_MS = RING_MS + 15 * 60_000;
 /** A late order is chased again only after this long. */
 const CHASE_EVERY_MS = 12 * 3_600_000;
 
 /** Model for live voice; overridable because Google renames these often. */
 export const liveModel = () => process.env.GEMINI_LIVE_MODEL || "gemini-live-1";
+
+/** Closes calls nobody answered, or that a phone dropped without saying so. */
+export async function expireStaleCalls(order: { supplier: { userId: string } | { orgId: string } }) {
+  const before = (ms: number) => new Date(Date.now() - ms);
+  await prisma.orderCall.updateMany({
+    where: {
+      order,
+      OR: [
+        { status: "RINGING", createdAt: { lt: before(RING_MS) } },
+        { status: "IN_PROGRESS", createdAt: { lt: before(CALL_MS) } },
+      ],
+    },
+    data: { status: "MISSED", endedAt: new Date() },
+  });
+}
 
 /** Starts an order ringing, or returns the call already ringing for it. */
 export async function ringOrder(orderId: string, automatic = false) {
@@ -46,10 +63,7 @@ export async function chaseLateOrder(supplier: { userId: string } | { orgId: str
 /** The call this vendor's phone should be ringing for, placing one first if an order is late. */
 export async function ringingCallFor(vendorUserId: string) {
   const mine = { order: { supplier: { userId: vendorUserId } } };
-  await prisma.orderCall.updateMany({
-    where: { ...mine, status: "RINGING", createdAt: { lt: new Date(Date.now() - RING_MS) } },
-    data: { status: "MISSED", endedAt: new Date() },
-  });
+  await expireStaleCalls({ supplier: { userId: vendorUserId } });
 
   const find = () =>
     prisma.orderCall.findFirst({
@@ -97,6 +111,6 @@ export function callInstructions(order: {
       : "Ask how much has been dispatched and when it will arrive.",
     "Ask one question at a time. Repeat back the date and quantities to confirm them.",
     "Do not promise payments, prices or changes to the order. Then thank them and say goodbye.",
-    `Today is ${new Date().toISOString().slice(0, 10)}.`,
+    `Today is ${indiaToday()}.`,
   ].join("\n");
 }

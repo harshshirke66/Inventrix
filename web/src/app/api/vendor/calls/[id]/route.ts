@@ -2,7 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { callInstructions, liveModel } from "@/lib/order-calls";
-import { summarizeCall } from "@/lib/call-summary";
+import { dispatchUpdates, summarizeCall } from "@/lib/call-summary";
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("answer") }),
@@ -57,8 +57,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!call) return apiError("Call not found", 404);
 
     if (body.action === "decline") {
+      // Also how a phone gives up on a call it answered but could not connect.
       await prisma.orderCall.updateMany({
-        where: { id, status: "RINGING" },
+        where: { id, status: { in: ["RINGING", "IN_PROGRESS"] } },
         data: { status: "MISSED", endedAt: new Date() },
       });
       return apiSuccess({ status: "MISSED" });
@@ -71,7 +72,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       }
       const token = await createLiveToken();
       if (!token) return apiError("Could not start the voice service. Try again.", 502);
-      await prisma.orderCall.update({ where: { id }, data: { status: "IN_PROGRESS" } });
+      // The vendor may have hung up while the pass was being made.
+      const answered = await prisma.orderCall.updateMany({
+        where: { id, status: "RINGING" },
+        data: { status: "IN_PROGRESS" },
+      });
+      if (!answered.count) return apiError("This call has ended", 409);
       return apiSuccess({
         token,
         setup: {
@@ -86,7 +92,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     if (call.status !== "IN_PROGRESS") return apiError("This call has ended", 409);
     const spoke = body.transcript.some((t) => t.who === "vendor");
-    const result = spoke ? await summarizeCall(body.transcript) : null;
+    const lines = call.order.items.map((i) => ({
+      ...i,
+      product: i.product.name,
+      unit: i.product.unitOfMeasure,
+    }));
+    const result = spoke ? await summarizeCall(body.transcript, lines) : null;
+    // The order may have been received while the call was going on.
+    const open = call.order.status === "SENT" || call.order.status === "APPROVED";
+    const dispatched = result && open ? dispatchUpdates(lines, result.dispatched) : [];
     await prisma.orderCall.update({
       where: { id },
       data: {
@@ -98,11 +112,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     });
     if (spoke) {
       await prisma.$transaction([
+        ...dispatched.map((d) =>
+          prisma.purchaseOrderItem.update({
+            where: { id: d.id },
+            data: { dispatchedQty: d.dispatched },
+          })
+        ),
         prisma.purchaseOrder.update({
           where: { id: call.orderId },
           data: {
             vendorUpdatedAt: new Date(),
-            // Dispatched counts stay as the vendor typed them; a call only moves the date.
             ...(result?.expectedDate ? { expectedAt: new Date(result.expectedDate) } : {}),
             ...(result?.delayReason ? { vendorNote: result.delayReason } : {}),
           },

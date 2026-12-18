@@ -25,6 +25,7 @@ export default function CallScreen() {
   const web = useRef<WebView<object>>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const answered = useRef(false);
+  const finished = useRef(false);
   const [allowed, setAllowed] = useState(Platform.OS !== "android");
   const [connected, setConnected] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -41,6 +42,17 @@ export default function CallScreen() {
       else setProblem("Allow the microphone to take the call.");
     });
   }, []);
+
+  // Leaving before there is a conversation to save still has to end the call.
+  useEffect(
+    () => () => {
+      if (finished.current) return;
+      void api(`/api/vendor/calls/${id}`, { method: "POST", body: { action: "decline" } }).catch(
+        () => {}
+      );
+    },
+    [id]
+  );
 
   const live = allowed && !over && !problem;
   const run = (script: string) => web.current?.injectJavaScript(`${script}; true;`);
@@ -77,6 +89,7 @@ export default function CallScreen() {
       if (message.type === "connected") setConnected(true);
       if (message.type === "turns") setTurns(message.turns);
       if (message.type === "ended") {
+        finished.current = true;
         setOver(true);
         setTurns(message.transcript);
         if (message.problem) setProblem(message.problem);

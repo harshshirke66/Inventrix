@@ -23,6 +23,7 @@ export async function GET() {
       aiService: aiServiceStatus,
       voiceProvider: process.env.VOICE_PROVIDER || "simulator",
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      groqConfigured: Boolean(process.env.GROQ_API_KEY),
       r2Configured: Boolean(process.env.R2_BUCKET_NAME && process.env.R2_ACCESS_KEY_ID),
     },
     timestamp: new Date().toISOString(),
