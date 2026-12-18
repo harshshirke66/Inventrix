@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { STOCK_UNITS, toBaseQuantity, unitsFor } from "@/lib/units";
+import type { BoxRow } from "@/components/box-labels";
 
 export interface StockProduct {
   id: string;
@@ -141,7 +142,7 @@ export function StockDialog({
   product: StockProduct;
   action: StockAction;
   onClose: () => void;
-  onDone: (message: string) => void;
+  onDone: (message: string, boxes: BoxRow[], unit: string) => void;
 }) {
   const held = product.inventory.filter((i) => i.quantity > 0);
   const [sourceId, setSourceId] = useState(held[0]?.location.id ?? "");
@@ -157,6 +158,9 @@ export function StockDialog({
   );
   const base = unitOpen ? unit : product.unitOfMeasure;
   const amount = quantity ? toBaseQuantity(Number(quantity), unit, base) : null;
+  const [pack, setPack] = useState("");
+  const packSize = action === "INWARD" && pack ? toBaseQuantity(Number(pack), unit, base) : null;
+  const boxCount = amount && packSize ? Math.ceil(amount / packSize) : 0;
   const [reason, setReason] = useState("");
   const [minStock, setMinStock] = useState(String(product.minStockLevel));
   const [reorderQty, setReorderQty] = useState(String(product.reorderQuantity));
@@ -179,16 +183,21 @@ export function StockDialog({
       ? `This must come to a whole number of ${base}. Try a smaller unit.`
       : (action === "OUTWARD" || action === "TRANSFER") && amount > movable
         ? `Only ${movable} ${base} can be taken from here.`
-        : null;
+        : action === "INWARD" && pack && !packSize
+          ? `One packet must hold a whole number of ${base}.`
+          : boxCount > 500
+            ? "At most 500 boxes can be added at once."
+            : null;
 
   const save = useMutation({
     mutationFn: () =>
-      apiFetch("/api/inventory/transactions", {
+      apiFetch<{ boxes?: BoxRow[] }>("/api/inventory/transactions", {
         method: "POST",
         body: JSON.stringify({
           productId: product.id,
           type: action,
           quantity: amount,
+          ...(packSize ? { packSize } : {}),
           ...(unitOpen && unit !== product.unitOfMeasure ? { unitOfMeasure: unit } : {}),
           reason: reason || undefined,
           ...(action === "TRANSFER"
@@ -203,7 +212,8 @@ export function StockDialog({
             : {}),
         }),
       }),
-    onSuccess: () => onDone(`${TITLES[action]} saved for ${product.name}.`),
+    onSuccess: ({ boxes }) =>
+      onDone(`${TITLES[action]} saved for ${product.name}.`, boxes ?? [], base),
     onError: () => {},
   });
 
@@ -292,6 +302,24 @@ export function StockDialog({
               = {amount} {base}
             </p>
           )
+        )}
+
+        {action === "INWARD" && (
+          <Field label={`In one packet / box, in ${unit} (optional)`}>
+            <Input
+              type="number"
+              min={0}
+              step="any"
+              placeholder="Fill to give every box its own code"
+              value={pack}
+              onChange={(e) => setPack(e.target.value)}
+            />
+            {boxCount > 0 && boxCount <= 500 && (
+              <span className="block font-normal text-slate-500">
+                {boxCount} box codes will be made.
+              </span>
+            )}
+          </Field>
         )}
 
         {action === "INWARD" && (

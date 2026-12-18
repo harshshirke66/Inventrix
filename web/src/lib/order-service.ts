@@ -1,3 +1,4 @@
+import { trimBoxes } from "@/lib/box-service";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -250,6 +251,8 @@ export async function confirmPickingTask(
         reservedQuantity: inv.reserved_quantity - task.quantity,
       },
     });
+
+    await trimBoxes(tx, task.productId, task.locationId, newQty);
 
     await tx.storageLocation.update({
       where: { id: task.locationId },

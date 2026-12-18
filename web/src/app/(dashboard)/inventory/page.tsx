@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Tags,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, EmptyState } from "@/components/ui/page-header";
+import { BoxLabels, type BoxRow } from "@/components/box-labels";
 import { StockDialog, type StockAction, type StockProduct } from "@/components/stock-dialog";
 
 interface TransactionRow {
@@ -96,6 +98,7 @@ export default function InventoryPage() {
   const [filter, setFilter] = useState<Status | "all">("all");
   const [open, setOpen] = useState<{ product: StockProduct; action: StockAction } | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [labels, setLabels] = useState<{ product: StockProduct; created?: BoxRow[] } | null>(null);
 
   const { data: products, isLoading } = useQuery({
     queryKey: ["products", "all-stock"],
@@ -106,13 +109,25 @@ export default function InventoryPage() {
     queryFn: () => apiFetch<{ transactions: TransactionRow[] }>("/api/inventory/transactions"),
   });
 
+  // Box codes end in a running number, e.g. SKU-123456-0007.
+  const boxCode = /-\d{4,}$/.test(search.trim()) ? search.trim().toUpperCase() : "";
+  const { data: boxData } = useQuery({
+    queryKey: ["boxes", "code", boxCode],
+    enabled: Boolean(boxCode),
+    queryFn: () =>
+      apiFetch<{ boxes: BoxRow[] }>(`/api/boxes?code=${encodeURIComponent(boxCode)}`),
+  });
+  const box = boxCode ? boxData?.boxes[0] : undefined;
+
   const count = (id: Status | "all") =>
     (products ?? []).filter((p) => id === "all" || statusOf(p) === id).length;
   const query = search.trim().toLowerCase();
   const shown = (products ?? []).filter(
     (p) =>
       (filter === "all" || statusOf(p) === filter) &&
-      (!query || [p.name, p.sku, p.barcode ?? ""].some((v) => v.toLowerCase().includes(query)))
+      (!query ||
+        query.startsWith(`${p.sku.toLowerCase()}-`) ||
+        [p.name, p.sku, p.barcode ?? ""].some((v) => v.toLowerCase().includes(query)))
   );
 
   function start(product: StockProduct, action: StockAction) {
@@ -164,6 +179,17 @@ export default function InventoryPage() {
           </div>
         </CardHeader>
         <CardContent>
+          {box && (
+            <div className="mb-3 rounded-md border border-primary bg-slate-50 p-3 text-xs">
+              <p className="font-mono font-semibold text-slate-900">{box.code}</p>
+              <p className="text-slate-700">
+                {box.product?.name} • {box.quantity} {box.product?.unitOfMeasure} •{" "}
+                {box.removedAt
+                  ? `Left stock on ${new Date(box.removedAt).toLocaleString()}`
+                  : `Should be in ${box.location?.warehouse.code} / ${box.location?.code}`}
+              </p>
+            </div>
+          )}
           {isLoading ? (
             <p className="py-6 text-center text-xs text-slate-500">Loading stock...</p>
           ) : !shown.length ? (
@@ -253,6 +279,15 @@ export default function InventoryPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setLabels({ product: p })}
+                        title="Box codes and labels"
+                        aria-label={`Box codes of ${p.name}`}
+                      >
+                        <Tags className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   </li>
                 );
@@ -297,10 +332,20 @@ export default function InventoryPage() {
           product={open.product}
           action={open.action}
           onClose={() => setOpen(null)}
-          onDone={(message) => {
+          onDone={(message, boxes, unit) => {
+            if (boxes.length) {
+              setLabels({ product: { ...open.product, unitOfMeasure: unit }, created: boxes });
+            }
             setOpen(null);
             setDone(message);
           }}
+        />
+      )}
+      {labels && (
+        <BoxLabels
+          product={labels.product}
+          created={labels.created}
+          onClose={() => setLabels(null)}
         />
       )}
     </div>

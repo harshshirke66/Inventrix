@@ -18,6 +18,7 @@ const stockOperationSchema = z.object({
   minStockLevel: z.number().int().min(0).optional(),
   reorderQuantity: z.number().int().min(1).optional(),
   unitOfMeasure: z.string().trim().min(1).max(12).optional(),
+  packSize: z.number().int().min(1).optional(),
 });
 
 export async function GET(request: Request) {
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
       minStockLevel: parsed.minStockLevel,
       reorderQuantity: parsed.reorderQuantity,
       unitOfMeasure: parsed.unitOfMeasure,
+      packSize: parsed.packSize,
     });
 
     return apiSuccess(result, result.idempotentReplay ? 200 : 201);

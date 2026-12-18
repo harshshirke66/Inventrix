@@ -15,7 +15,7 @@ export interface LabelProduct {
 }
 
 /** Sends the labels to the printer from a hidden frame, one label per 50 × 30 mm page. */
-function print(label: string, copies: number) {
+export function printLabels(labels: string[]) {
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0";
   document.body.appendChild(frame);
@@ -29,7 +29,7 @@ function print(label: string, copies: number) {
     .name { font-size: 8pt; font-weight: 700; max-width: 46mm; white-space: nowrap; overflow: hidden }
     .meta { font-size: 6pt }
     svg { max-width: 46mm; height: 17mm }
-  </style>${`<div class="label">${label}</div>`.repeat(copies)}`);
+  </style>${labels.map((label) => `<div class="label">${label}</div>`).join("")}`);
   doc.close();
   const view = frame.contentWindow!;
   view.onafterprint = () => frame.remove();
@@ -114,7 +114,11 @@ export function BarcodeLabel({ product, onClose }: { product: LabelProduct; onCl
             className="ml-auto"
             disabled={error}
             onClick={() =>
-              print(label.current!.innerHTML, Math.min(500, Math.max(1, Number(copies) || 1)))
+              printLabels(
+                Array<string>(Math.min(500, Math.max(1, Number(copies) || 1))).fill(
+                  label.current!.innerHTML
+                )
+              )
             }
           >
             <Printer className="h-3.5 w-3.5" />

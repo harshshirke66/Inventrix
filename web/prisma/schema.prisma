@@ -185,6 +185,7 @@ model StorageLocation {
   toTransactions   InventoryTransaction[] @relation("ToLocation")
   reservations     StockReservation[]
   pickingTasks     PickingTask[]
+  boxes StockBox[]
 
   @@unique([warehouseId, code])
   @@index([warehouseId])
@@ -244,6 +245,7 @@ model Product {
   supplierCalls         SupplierCall[]
   quotations            SupplierQuotation[]
   purchaseOrderItems    PurchaseOrderItem[]
+  boxes StockBox[]
 
   @@unique([orgId, sku])
   @@unique([orgId, barcode])
@@ -261,6 +263,25 @@ model ProductPhoto {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@map("product_photos")
+}
+
+/// One physical packet (carton, bag, drum) with a code of its own.
+model StockBox {
+  id         String          @id @default(cuid())
+  productId  String          @map("product_id")
+  locationId String          @map("location_id")
+  seq        Int
+  code       String
+  quantity   Int
+  createdAt  DateTime        @default(now()) @map("created_at")
+  removedAt  DateTime?       @map("removed_at")
+  product    Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  location   StorageLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, seq])
+  @@index([code])
+  @@index([productId, locationId])
+  @@map("stock_boxes")
 }
 
 model SupplierProduct {

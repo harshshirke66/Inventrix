@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { createBoxes, MAX_BOXES, moveBoxes, splitIntoBoxes, trimBoxes } from "@/lib/box-service";
 
 export type StockOperationType = "INWARD" | "OUTWARD" | "ADJUSTMENT" | "TRANSFER";
 
@@ -21,6 +22,8 @@ export interface StockOperationInput {
   reorderQuantity?: number;
   /** A new counting unit, allowed only while the product has no stock. */
   unitOfMeasure?: string;
+  /** For arriving stock: how much each packet holds, to give every packet its own code. */
+  packSize?: number;
 }
 
 export class InventoryError extends Error {
@@ -192,6 +195,9 @@ export async function applyStockOperation(
       },
     });
 
+    await moveBoxes(tx, product.id, input.fromLocationId, input.toLocationId, input.quantity);
+    await trimBoxes(tx, product.id, input.fromLocationId, newSourceQty);
+
     return { transaction: ledger, idempotentReplay: false };
   }
 
@@ -235,6 +241,21 @@ export async function applyStockOperation(
     where: { id: current.id },
     data: { quantity: newQty },
   });
+
+  let boxes: Array<{ code: string; quantity: number }> = [];
+  if (input.type !== "INWARD") {
+    await trimBoxes(tx, product.id, location.id, newQty);
+  } else if (input.packSize) {
+    if (Math.ceil(input.quantity / input.packSize) > MAX_BOXES) {
+      throw new InventoryError(`At most ${MAX_BOXES} boxes can be added at once`, 400);
+    }
+    boxes = await createBoxes(tx, {
+      productId: product.id,
+      sku: product.sku,
+      locationId: location.id,
+      contents: splitIntoBoxes(input.quantity, input.packSize),
+    });
+  }
 
   const ledger = await tx.inventoryTransaction.create({
     data: {
@@ -288,5 +309,5 @@ export async function applyStockOperation(
     });
   }
 
-  return { transaction: ledger, idempotentReplay: false };
+  return { transaction: ledger, idempotentReplay: false, boxes };
 }
