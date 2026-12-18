@@ -3,7 +3,6 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../src/auth";
 import {
-  describeMovement,
   statusOf,
   useMovements,
   useProducts,
@@ -11,7 +10,8 @@ import {
   type Status,
 } from "../../src/data";
 import { colors } from "../../src/theme";
-import { Card, Message, styles } from "../../src/ui";
+import { ActivityRow } from "../../src/activity";
+import { Card, Message, styles, type IconName } from "../../src/ui";
 
 export default function Home() {
   const { user } = useAuth();
@@ -21,11 +21,18 @@ export default function Home() {
   const count = (status: Status) =>
     products.data?.filter((p) => statusOf(p) === status).length ?? "–";
 
-  const tiles = [
-    { label: "Products", value: products.data?.length ?? "–", color: colors.navy },
-    { label: "In stock", value: count("ok"), color: colors.green },
-    { label: "Low stock", value: count("low"), color: colors.amber },
-    { label: "Out of stock", value: count("out"), color: colors.red },
+  const tiles: Array<{
+    label: string;
+    status: Status | "all";
+    value: number | string;
+    color: string;
+    soft: string;
+    icon: IconName;
+  }> = [
+    { label: "Products", status: "all", value: products.data?.length ?? "–", color: colors.navy, soft: colors.background, icon: "cube" },
+    { label: "In stock", status: "ok", value: count("ok"), color: colors.green, soft: colors.greenSoft, icon: "checkmark-circle" },
+    { label: "Low stock", status: "low", value: count("low"), color: colors.amber, soft: colors.amberSoft, icon: "alert-circle" },
+    { label: "Out of stock", status: "out", value: count("out"), color: colors.red, soft: colors.redSoft, icon: "close-circle" },
   ];
   const error = products.error ?? movements.error;
 
@@ -43,7 +50,12 @@ export default function Home() {
         />
       }
     >
-      <Text style={styles.title}>Hello, {user?.name.split(" ")[0]}</Text>
+      <View>
+        <Text style={styles.muted}>
+          {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+        </Text>
+        <Text style={[styles.title, { fontSize: 26 }]}>Hello, {user?.name.split(" ")[0]}</Text>
+      </View>
       {error && <Message text={error.message} error />}
 
       <Pressable
@@ -69,10 +81,22 @@ export default function Home() {
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {tiles.map((t) => (
-          <Card key={t.label} style={{ flexBasis: "47%", flexGrow: 1, gap: 2 }}>
-            <Text style={{ fontSize: 28, fontWeight: "800", color: t.color }}>{t.value}</Text>
-            <Text style={styles.muted}>{t.label}</Text>
-          </Card>
+          <Pressable
+            key={t.label}
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: "/stock", params: { status: t.status } })}
+            style={({ pressed }) => [{ flexBasis: "47%", flexGrow: 1 }, pressed && { opacity: 0.7 }]}
+          >
+            <Card style={{ gap: 4 }}>
+              <View style={[styles.row, { justifyContent: "space-between" }]}>
+                <Text style={{ fontSize: 30, fontWeight: "800", color: t.color }}>{t.value}</Text>
+                <View style={{ backgroundColor: t.soft, borderRadius: 12, padding: 8 }}>
+                  <Ionicons name={t.icon} size={20} color={t.color} />
+                </View>
+              </View>
+              <Text style={styles.muted}>{t.label}</Text>
+            </Card>
+          </Pressable>
         ))}
       </View>
 
@@ -81,17 +105,17 @@ export default function Home() {
         {!movements.data?.length && (
           <Text style={styles.muted}>{movements.isLoading ? "Loading..." : "Nothing yet."}</Text>
         )}
-        {movements.data?.slice(0, 8).map((m) => (
-          <View key={m.id} style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }}>
-            <Text style={styles.text}>
-              <Text style={{ fontWeight: "700" }}>{m.product.name}</Text> · {describeMovement(m)}
-            </Text>
-            <Text style={styles.muted}>
-              {m.warehouse.code} · {m.performedBy?.name ?? "System"} ·{" "}
-              {new Date(m.createdAt).toLocaleString()}
-            </Text>
-          </View>
-        ))}
+        {movements.data?.slice(0, 8).map((m) => {
+          const product = products.data?.find((p) => p.sku === m.product.sku);
+          return (
+            <ActivityRow
+              key={m.id}
+              movement={m}
+              photo={product?.imageUrl ?? null}
+              productId={product?.id}
+            />
+          );
+        })}
       </Card>
     </ScrollView>
   );

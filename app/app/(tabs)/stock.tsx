@@ -1,15 +1,27 @@
 import { useState } from "react";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { router } from "expo-router";
-import { statusOf, useProducts } from "../../src/data";
-import { Card, Message, Photo, StatusBadge, styles } from "../../src/ui";
+import { router, useLocalSearchParams } from "expo-router";
+import { statusOf, useProducts, type Status } from "../../src/data";
+import { Card, Chips, Message, Photo, StatusBadge, styles } from "../../src/ui";
+
+const FILTERS: Array<{ value: Status | "all"; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "ok", label: "In stock" },
+  { value: "low", label: "Low" },
+  { value: "out", label: "Out" },
+  { value: "new", label: "Not stocked" },
+];
 
 export default function Stock() {
   const products = useProducts();
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
+  // Kept in the address, so the tiles on Home can open a filtered list.
+  const { status = "all" } = useLocalSearchParams<{ status?: Status | "all" }>();
   const shown = (products.data ?? []).filter(
-    (p) => p.name.toLowerCase().includes(query) || p.sku.toLowerCase().includes(query)
+    (p) =>
+      (status === "all" || statusOf(p) === status) &&
+      (p.name.toLowerCase().includes(query) || p.sku.toLowerCase().includes(query))
   );
 
   return (
@@ -32,12 +44,13 @@ export default function Stock() {
             value={search}
             onChangeText={setSearch}
           />
+          <Chips value={status} onChange={(next) => router.setParams({ status: next })} options={FILTERS} />
           {products.error && <Message text={products.error.message} error />}
         </View>
       }
       ListEmptyComponent={
         <Text style={[styles.muted, { textAlign: "center", padding: 24 }]}>
-          {products.isLoading ? "Loading..." : "No products found. Add products on the website."}
+          {products.isLoading ? "Loading..." : "No products here. Add products on the website."}
         </Text>
       }
       renderItem={({ item }) => (

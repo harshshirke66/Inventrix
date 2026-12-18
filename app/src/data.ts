@@ -45,8 +45,11 @@ export interface Movement {
   previousQty: number;
   newQty: number;
   createdAt: string;
-  product: { name: string };
-  warehouse: { code: string };
+  reason: string | null;
+  product: { sku: string; name: string };
+  warehouse: { code: string; name: string };
+  fromLocation: { code: string } | null;
+  toLocation: { code: string } | null;
   performedBy: { name: string } | null;
 }
 
