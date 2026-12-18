@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Logo } from "@/components/logo";
 import {
-  Boxes,
   Lock,
   Mail,
   User,
@@ -199,10 +199,7 @@ export default function RegisterWizardPage() {
         className={`w-full space-y-6 ${useMap && step >= 3 ? "max-w-3xl" : "max-w-lg"}`}
       >
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Boxes className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">INVENTRIX</h1>
+          <Logo className="h-16" />
           <p className="mt-1 text-xs text-slate-500">Workspace & Warehouse Setup</p>
         </div>
 

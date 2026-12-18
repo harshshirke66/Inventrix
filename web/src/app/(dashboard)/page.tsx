@@ -208,7 +208,7 @@ export default function OperationsOverviewPage() {
                       fontSize: "12px",
                     }}
                   />
-                  <Bar dataKey="units" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="units" fill="#1e293b" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}

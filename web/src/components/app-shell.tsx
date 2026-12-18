@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
-  Boxes,
   LayoutDashboard,
   Package,
   Warehouse,
@@ -23,6 +22,7 @@ import { hasPermission, ROLE_LABELS, type Permission, type UserRole } from "@/li
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-client";
+import { Logo } from "@/components/logo";
 
 interface NavItem {
   label: string;
@@ -114,15 +114,9 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white">
-      <div className="flex h-14 items-center justify-between border-b px-4">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Boxes className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="text-sm font-semibold tracking-tight text-slate-900">INVENTRIX</div>
-            <div className="text-[11px] text-slate-500">Warehouse Intelligence</div>
-          </div>
+      <div className="flex h-20 items-center justify-between border-b px-5">
+        <Link href="/" className="block">
+          <Logo className="h-12" />
         </Link>
         <button
           type="button"
@@ -154,10 +148,10 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                         active
-                          ? "bg-primary/10 text-primary"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          ? "bg-navy text-white shadow-sm [&>svg]:text-red-400"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-navy"
                       )}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
@@ -200,7 +194,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   return (
     <div className="flex min-h-screen bg-slate-50">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r lg:block">{sidebarContent}</aside>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r lg:block">{sidebarContent}</aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
@@ -224,7 +218,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             <Menu className="h-4 w-4" />
             Menu
           </button>
-          <span className="text-sm font-semibold text-slate-900">INVENTRIX</span>
+          <Logo className="h-8" />
           <Badge variant="outline" className="text-[10px]">
             {ROLE_LABELS[user.role]}
           </Badge>

@@ -10,6 +10,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        navy: "hsl(var(--brand-navy))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {

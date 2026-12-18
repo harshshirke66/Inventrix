@@ -4,12 +4,14 @@
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
+    /* Navy and red, taken from the logo. */
+    --brand-navy: 222 46% 12%;
+    --background: 220 23% 97%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 355 78% 48%;
+    --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
     --muted: 210 40% 96%;
@@ -24,8 +26,8 @@
     --warning-foreground: 222 47% 11%;
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 221 83% 53%;
-    --radius: 0.5rem;
+    --ring: 222 46% 30%;
+    --radius: 0.625rem;
   }
 
   * {

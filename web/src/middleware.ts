@@ -16,6 +16,9 @@ export async function middleware(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon.ico") ||
+    // Branding shows on the sign-in pages, before there is a session.
+    pathname === "/logo.png" ||
+    pathname === "/icon.png" ||
     PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
   ) {
     return NextResponse.next();

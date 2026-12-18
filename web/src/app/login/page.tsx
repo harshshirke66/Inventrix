@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Boxes, Lock, Mail, AlertCircle, Eye, EyeOff, UserPlus } from "lucide-react";
+import { Lock, Mail, AlertCircle, Eye, EyeOff, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { AuthFrame } from "@/components/auth-frame";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid work email"),
@@ -55,16 +56,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Boxes className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">INVENTRIX</h1>
-          <p className="mt-1 text-xs text-slate-500">Intelligence Behind Every Inventory</p>
-        </div>
-
+    <AuthFrame>
         {needsBootstrap && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
             <span>New workspace detected. Create your first Administrator account.</span>
@@ -152,7 +144,6 @@ export default function LoginPage() {
             </form>
           </CardContent>
         </Card>
-      </div>
-    </div>
+    </AuthFrame>
   );
 }
