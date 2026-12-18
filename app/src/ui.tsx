@@ -1,7 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { API_URL, authHeaders } from "./api";
 import { colors } from "./theme";
 import type { Status } from "./data";
@@ -130,8 +130,10 @@ export function StatusBadge({ status }: { status: Status }) {
 export function Photo({ path, size = 52 }: { path: string | null; size?: number }) {
   const box = { width: size, height: size, borderRadius: 10 };
   return path ? (
+    // React Native's own Image can drop the sign-in header on Android; expo-image sends it.
     <Image
       source={{ uri: path.startsWith("/") ? API_URL + path : path, headers: authHeaders() }}
+      contentFit="cover"
       style={[box, { backgroundColor: colors.background }]}
     />
   ) : (

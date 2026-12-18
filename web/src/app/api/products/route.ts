@@ -7,6 +7,7 @@ const createProductSchema = z.object({
   sku: z.string().trim().min(2).max(60).toUpperCase().optional(),
   weight: z.number().positive().max(1_000_000).optional(),
   weightUnit: z.string().trim().min(1).max(12).default("kg"),
+  storageType: z.enum(["STANDARD", "COLD", "HAZMAT", "HIGH_VALUE"]).default("STANDARD"),
   // A small JPEG, PNG or WebP as a data URL; the form shrinks photos before sending.
   photo: z
     .string()
@@ -162,6 +163,7 @@ export async function POST(request: Request) {
           description: parsed.description || null,
           weight: parsed.weight ?? null,
           weightUnit: parsed.weightUnit,
+          storageType: parsed.storageType,
           categoryId: parsed.categoryId || null,
           unitOfMeasure: parsed.unitOfMeasure,
           imageUrl: parsed.imageUrl || null,

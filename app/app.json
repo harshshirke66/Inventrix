@@ -36,7 +36,8 @@
           "cameraPermission": "Inventrix uses the camera to scan box barcodes.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-image"
     ]
   }
 }

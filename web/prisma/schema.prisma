@@ -232,6 +232,8 @@ model Product {
   // Net weight or volume, in whatever unit was chosen. The column predates the unit.
   weight                Float?                 @map("weight_kg")
   weightUnit            String                 @default("kg") @map("weight_unit")
+  /// Which kind of zone it may be kept in: STANDARD, COLD, HAZMAT or HIGH_VALUE.
+  storageType           String                 @default("STANDARD") @map("storage_type")
   photo                 ProductPhoto?
   minStockLevel         Int                    @default(10) @map("min_stock_level")
   reorderQuantity       Int                    @default(50) @map("reorder_quantity")

@@ -30,6 +30,14 @@ export interface Box {
   location: { code: string; warehouse: { id: string; code: string; name: string } };
 }
 
+export interface Suggestion {
+  locationId: string;
+  code: string;
+  score: number;
+  parts: { same: number; distance: number; weight: number; space: number };
+  reasons: string[];
+}
+
 export interface Movement {
   id: string;
   type: string;

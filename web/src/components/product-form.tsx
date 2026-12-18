@@ -50,6 +50,7 @@ export function ProductForm({
   const [categoryId, setCategoryId] = useState("");
   const [uom, setUom] = useState("UNIT");
   const [sku, setSku] = useState("");
+  const [storageType, setStorageType] = useState("STANDARD");
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   const create = useMutation({
@@ -63,6 +64,7 @@ export function ProductForm({
           weightUnit: weightUnit.trim() || undefined,
           photo: photo ?? undefined,
           sku: sku || undefined,
+          storageType,
           categoryId,
           unitOfMeasure: uom || "UNIT",
         }),
@@ -185,6 +187,14 @@ export function ProductForm({
                 {c.name}
               </option>
             ))}
+          </select>
+        </Field>
+        <Field label="Storage type">
+          <select className={SELECT} value={storageType} onChange={(e) => setStorageType(e.target.value)}>
+            <option value="STANDARD">Normal</option>
+            <option value="COLD">Cold / fridge</option>
+            <option value="HAZMAT">Hazardous</option>
+            <option value="HIGH_VALUE">High value</option>
           </select>
         </Field>
         <Field label="Unit">

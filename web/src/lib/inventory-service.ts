@@ -24,6 +24,8 @@ export interface StockOperationInput {
   unitOfMeasure?: string;
   /** For arriving stock: how much each packet holds, to give every packet its own code. */
   packSize?: number;
+  /** For a transfer of one particular box, which would otherwise take the oldest. */
+  boxId?: string;
 }
 
 export class InventoryError extends Error {
@@ -195,7 +197,14 @@ export async function applyStockOperation(
       },
     });
 
-    await moveBoxes(tx, product.id, input.fromLocationId, input.toLocationId, input.quantity);
+    if (input.boxId) {
+      await tx.stockBox.update({
+        where: { id: input.boxId },
+        data: { locationId: input.toLocationId },
+      });
+    } else {
+      await moveBoxes(tx, product.id, input.fromLocationId, input.toLocationId, input.quantity);
+    }
     await trimBoxes(tx, product.id, input.fromLocationId, newSourceQty);
 
     return { transaction: ledger, idempotentReplay: false };

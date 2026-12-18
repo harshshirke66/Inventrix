@@ -8,6 +8,7 @@ const updateProductSchema = z.object({
   description: z.string().trim().max(1000).nullable().optional(),
   categoryId: z.string().nullable().optional(),
   unitOfMeasure: z.string().trim().min(1).max(30).optional(),
+  storageType: z.enum(["STANDARD", "COLD", "HAZMAT", "HIGH_VALUE"]).optional(),
   imageUrl: z.string().trim().url().nullable().optional(),
   minStockLevel: z.number().int().min(0).optional(),
   reorderQuantity: z.number().int().min(1).optional(),

@@ -3,9 +3,15 @@ import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "../../src/api";
-import { useCheckedIn, useProducts, useToScan, type Box } from "../../src/data";
+import {
+  useCheckedIn,
+  useProducts,
+  useToScan,
+  type Box,
+  type Suggestion,
+} from "../../src/data";
 import { colors } from "../../src/theme";
 import { Button, Card, Chips, Field, Message, FormScroll, Photo, styles } from "../../src/ui";
 
@@ -58,11 +64,8 @@ export default function Scan() {
   });
 
   const checkIn = useMutation({
-    mutationFn: (code: string) =>
-      api<{ box: Box; alreadyScanned: boolean }>("/api/boxes/scan", {
-        method: "POST",
-        body: { code },
-      }),
+    mutationFn: (body: { code: string; locationId?: string }) =>
+      api<{ box: Box; alreadyScanned: boolean }>("/api/boxes/scan", { method: "POST", body }),
     onSuccess: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
     onError: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
   });
@@ -84,6 +87,19 @@ export default function Scan() {
 
   const box = checkIn.data?.box ?? lookup.data;
   const rows = list === "pending" ? waiting : checked;
+  const toPlace = Boolean(box && !checkIn.data && !box.scannedAt && !box.removedAt);
+
+  const suggestion = useQuery({
+    queryKey: ["suggestion", box?.code],
+    enabled: toPlace,
+    // Bins fill up as others work, so an old answer is never reused.
+    gcTime: 0,
+    queryFn: () =>
+      api<{ suggestion: Suggestion | null }>(
+        `/api/boxes/suggest?code=${encodeURIComponent(box!.code)}`
+      ).then((r) => r.suggestion),
+  });
+  const best = toPlace ? suggestion.data : null;
 
   return (
     <FormScroll style={styles.screen} contentContainerStyle={styles.content}>
@@ -154,21 +170,41 @@ export default function Scan() {
             {box.quantity} {box.product.unitOfMeasure} in this box
           </Text>
           <View style={{ backgroundColor: colors.navy, borderRadius: 14, padding: 16 }}>
-            <Text style={{ color: "#cbd2e1", fontSize: 12 }}>KEEP IT AT</Text>
+            <Text style={{ color: "#cbd2e1", fontSize: 12 }}>
+              {best ? "PUT IT AT" : toPlace && suggestion.isLoading ? "FINDING A BIN" : "KEEP IT AT"}
+            </Text>
             <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>
-              {box.location.code}
+              {best?.code ?? (toPlace && suggestion.isLoading ? "..." : box.location.code)}
             </Text>
             <Text style={{ color: "#cbd2e1" }}>
               {box.location.warehouse.code} · {box.location.warehouse.name}
             </Text>
           </View>
+          {best && (
+            <View style={{ gap: 4 }}>
+              <Text style={styles.heading}>Smart score {best.score}/100</Text>
+              {best.reasons.map((reason) => (
+                <Text key={reason} style={styles.text}>
+                  • {reason}
+                </Text>
+              ))}
+              <Text style={styles.muted}>
+                Same product {best.parts.same}/35 · Door {best.parts.distance}/25 · Weight{" "}
+                {best.parts.weight}/20 · Space {best.parts.space}/20
+              </Text>
+            </View>
+          )}
+          {toPlace && suggestion.data === null && (
+            <Message text="No other bin suits this box. Keep it at the bin above." />
+          )}
+          {toPlace && suggestion.error && <Message text={suggestion.error.message} error />}
           {checkIn.error && <Message text={checkIn.error.message} error />}
-          {!checkIn.data && !box.scannedAt && !box.removedAt && (
+          {toPlace && (
             <Button
-              title="Check in"
+              title={best ? `Check in at ${best.code}` : "Check in"}
               icon="checkmark-circle-outline"
-              busy={checkIn.isPending}
-              onPress={() => checkIn.mutate(box.code)}
+              busy={checkIn.isPending || suggestion.isLoading}
+              onPress={() => checkIn.mutate({ code: box.code, locationId: best?.locationId })}
             />
           )}
         </Card>
@@ -179,7 +215,7 @@ export default function Scan() {
           <Button
             title="Scan next"
             icon="scan"
-            outline={Boolean(box && !checkIn.data && !box.scannedAt && !box.removedAt)}
+            outline={toPlace}
             disabled={checkIn.isPending}
             onPress={next}
           />
