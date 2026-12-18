@@ -1,40 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, History, Boxes } from "lucide-react";
-import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowLeftRight,
+  Boxes,
+  History,
+  MapPin,
+  Minus,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+} from "lucide-react";
+import { apiFetch } from "@/lib/api-client";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, EmptyState } from "@/components/ui/page-header";
-
-interface ProductOption {
-  id: string;
-  sku: string;
-  name: string;
-}
-
-interface WarehouseOption {
-  id: string;
-  code: string;
-  name: string;
-}
-
-interface LocationOption {
-  id: string;
-  code: string;
-  warehouseId: string;
-}
-
-interface InventoryRow {
-  id: string;
-  quantity: number;
-  reservedQuantity: number;
-  product: { id: string; sku: string; name: string; unitOfMeasure: string; minStockLevel: number };
-  location: { id: string; code: string; warehouse: { code: string; name: string } };
-}
+import { StockDialog, type StockAction, type StockProduct } from "@/components/stock-dialog";
 
 interface TransactionRow {
   id: string;
@@ -51,358 +37,272 @@ interface TransactionRow {
   performedBy: { name: string } | null;
 }
 
-const OP_TABS = [
-  { id: "INWARD", label: "Inward (+)" },
-  { id: "OUTWARD", label: "Outward (-)" },
-  { id: "ADJUSTMENT", label: "Adjustment (=)" },
-  { id: "TRANSFER", label: "Transfer (⇄)" },
-] as const;
+/** Every product, so the counts and search cover the whole catalogue. */
+async function fetchAllProducts() {
+  const all: StockProduct[] = [];
+  for (let page = 1, pages = 1; page <= pages; page++) {
+    const res = await apiFetch<{ products: StockProduct[]; pagination: { totalPages: number } }>(
+      `/api/products?pageSize=100&page=${page}`
+    );
+    all.push(...res.products);
+    pages = res.pagination.totalPages;
+  }
+  return all;
+}
+
+type Status = "ok" | "low" | "out" | "new";
+
+function statusOf(p: StockProduct): Status {
+  if (!p.inventory.length) return "new";
+  if (p.availableStock <= 0) return "out";
+  return p.availableStock <= p.minStockLevel ? "low" : "ok";
+}
+
+const STATUS = {
+  ok: { label: "In stock", badge: "success" },
+  low: { label: "Low stock", badge: "warning" },
+  out: { label: "Out of stock", badge: "destructive" },
+  new: { label: "Stock not added", badge: "outline" },
+} as const;
+
+const FILTERS: Array<{ id: Status | "all"; label: string }> = [
+  { id: "all", label: "All products" },
+  { id: "ok", label: "In stock" },
+  { id: "low", label: "Low stock" },
+  { id: "out", label: "Out of stock" },
+  { id: "new", label: "Stock not added" },
+];
+
+function movement(t: TransactionRow) {
+  if (t.type === "TRANSFER") return `Moved ${t.quantity}`;
+  if (t.type === "ADJUSTMENT") return `Count corrected: ${t.previousQty} → ${t.newQty}`;
+  const added = t.newQty > t.previousQty;
+  return `${added ? "Added" : "Removed"} ${t.quantity} (${t.previousQty} → ${t.newQty})`;
+}
+
+/** Quantity per warehouse; which bin it sits in is left to the floor map for now. */
+function byWarehouse(product: StockProduct) {
+  const totals = new Map<string, { id: string; code: string; quantity: number }>();
+  for (const { quantity, location } of product.inventory) {
+    if (quantity <= 0) continue;
+    const { id, code } = location.warehouse;
+    totals.set(id, { id, code, quantity: (totals.get(id)?.quantity ?? 0) + quantity });
+  }
+  return [...totals.values()];
+}
 
 export default function InventoryPage() {
-  const queryClient = useQueryClient();
-  const [opType, setOpType] = useState<"INWARD" | "OUTWARD" | "ADJUSTMENT" | "TRANSFER">("INWARD");
-  const [productId, setProductId] = useState("");
-  const [warehouseId, setWarehouseId] = useState("");
-  const [locationId, setLocationId] = useState("");
-  const [fromLocationId, setFromLocationId] = useState("");
-  const [toLocationId, setToLocationId] = useState("");
-  const [quantity, setQuantity] = useState("10");
-  const [reason, setReason] = useState("");
-  const [minStock, setMinStock] = useState("");
-  const [reorderQty, setReorderQty] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Status | "all">("all");
+  const [open, setOpen] = useState<{ product: StockProduct; action: StockAction } | null>(null);
+  const [done, setDone] = useState<string | null>(null);
 
-  const { data: productsData } = useQuery({
-    queryKey: ["products-options"],
-    queryFn: () => apiFetch<{ products: ProductOption[] }>("/api/products?pageSize=100"),
+  const { data: products, isLoading } = useQuery({
+    queryKey: ["products", "all-stock"],
+    queryFn: fetchAllProducts,
   });
-
-  const { data: warehousesData } = useQuery({
-    queryKey: ["warehouses"],
-    queryFn: () => apiFetch<{ warehouses: WarehouseOption[] }>("/api/warehouses"),
-  });
-
-  const { data: locationsData } = useQuery({
-    queryKey: ["warehouse-locations", warehouseId],
-    enabled: Boolean(warehouseId),
-    queryFn: () =>
-      apiFetch<{ locations: LocationOption[] }>(`/api/warehouses/${warehouseId}/locations`),
-  });
-
-  const { data: inventoryData } = useQuery({
-    queryKey: ["inventory"],
-    queryFn: () => apiFetch<{ inventory: InventoryRow[] }>("/api/inventory"),
-  });
-
   const { data: txData } = useQuery({
     queryKey: ["inventory-transactions"],
     queryFn: () => apiFetch<{ transactions: TransactionRow[] }>("/api/inventory/transactions"),
   });
 
-  const submitOperation = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/inventory/transactions", {
-        method: "POST",
-        body: JSON.stringify({
-          productId,
-          type: opType,
-          quantity: Number(quantity),
-          ...(opType === "TRANSFER"
-            ? { fromLocationId, toLocationId }
-            : { locationId }),
-          reason: reason || undefined,
-          ...(opType === "INWARD"
-            ? {
-                minStockLevel: minStock ? Number(minStock) : undefined,
-                reorderQuantity: reorderQty ? Number(reorderQty) : undefined,
-              }
-            : {}),
-        }),
-      }),
-    onSuccess: () => {
-      setError(null);
-      setReason("");
-      setMinStock("");
-      setReorderQty("");
-      void queryClient.invalidateQueries({ queryKey: ["inventory"] });
-      void queryClient.invalidateQueries({ queryKey: ["inventory-transactions"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
-    },
-    onError: (err) => {
-      setError(err instanceof ApiClientError ? err.message : "Operation failed");
-    },
-  });
+  const count = (id: Status | "all") =>
+    (products ?? []).filter((p) => id === "all" || statusOf(p) === id).length;
+  const query = search.trim().toLowerCase();
+  const shown = (products ?? []).filter(
+    (p) =>
+      (filter === "all" || statusOf(p) === filter) &&
+      (!query || [p.name, p.sku, p.barcode ?? ""].some((v) => v.toLowerCase().includes(query)))
+  );
+
+  function start(product: StockProduct, action: StockAction) {
+    setDone(null);
+    setOpen({ product, action });
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inventory Operations & Ledger"
-        description="Execute concurrency-safe stock inward, outward, adjustments, and bin transfers."
+        title="Inventory"
+        description="See how much of each product you have, and add, remove or move it."
       />
 
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={`rounded-lg border bg-white p-3 text-left transition-colors hover:border-primary ${
+              filter === f.id ? "border-primary ring-1 ring-primary" : ""
+            }`}
+          >
+            <div className="text-2xl font-semibold tabular-nums text-slate-900">{count(f.id)}</div>
+            <div className="text-xs text-slate-500">{f.label}</div>
+          </button>
+        ))}
+      </div>
+
+      {done && (
+        <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          {done}
+        </p>
+      )}
+
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <ArrowLeftRight className="h-4 w-4 text-primary" />
-              Record Stock Movement
-            </CardTitle>
-            <CardDescription>
-              Every movement is wrapped in a database transaction and recorded in the audit ledger.
-            </CardDescription>
-          </div>
-          <div className="inline-flex rounded-md border bg-slate-100 p-0.5">
-            {OP_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setOpType(tab.id)}
-                className={`rounded px-3 py-1 text-xs font-medium transition-colors ${
-                  opType === tab.id
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        <CardHeader>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+            <Input
+              placeholder="Search by name or SKU, or scan a barcode..."
+              className="pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search products"
+            />
           </div>
         </CardHeader>
         <CardContent>
-          <form
-            className="grid gap-3 sm:grid-cols-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitOperation.mutate();
-            }}
-          >
-            <select
-              className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-              value={productId}
-              onChange={(e) => setProductId(e.target.value)}
-              required
-            >
-              <option value="">Select Product...</option>
-              {productsData?.products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.sku} — {p.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-              value={warehouseId}
-              onChange={(e) => {
-                setWarehouseId(e.target.value);
-                setLocationId("");
-                setFromLocationId("");
-                setToLocationId("");
-              }}
-              required
-            >
-              <option value="">Select Warehouse...</option>
-              {warehousesData?.warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.code} — {w.name}
-                </option>
-              ))}
-            </select>
-
-            {opType === "TRANSFER" ? (
-              <>
-                <select
-                  className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-                  value={fromLocationId}
-                  onChange={(e) => setFromLocationId(e.target.value)}
-                  required
-                >
-                  <option value="">From Bin Location...</option>
-                  {locationsData?.locations.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.code}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-                  value={toLocationId}
-                  onChange={(e) => setToLocationId(e.target.value)}
-                  required
-                >
-                  <option value="">To Bin Location...</option>
-                  {locationsData?.locations.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.code}
-                    </option>
-                  ))}
-                </select>
-              </>
-            ) : (
-              <select
-                className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-                value={locationId}
-                onChange={(e) => setLocationId(e.target.value)}
-                required
-              >
-                <option value="">Select Bin Location...</option>
-                {locationsData?.locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.code}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <Input
-              type="number"
-              min={opType === "ADJUSTMENT" ? 0 : 1}
-              placeholder={opType === "ADJUSTMENT" ? "New exact quantity" : "Quantity"}
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              required
+          {isLoading ? (
+            <p className="py-6 text-center text-xs text-slate-500">Loading stock...</p>
+          ) : !shown.length ? (
+            <EmptyState
+              icon={Boxes}
+              title={products?.length ? "Nothing matches" : "No products yet"}
+              description={
+                products?.length
+                  ? "Try another search or filter."
+                  : "Add a product on the Products page first, then put its stock here."
+              }
             />
-
-            <Input
-              placeholder="Reason / reference note (optional)"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className={opType === "TRANSFER" ? "" : "sm:col-span-2"}
-            />
-
-            {opType === "INWARD" && (
-              <>
-                <Input
-                  type="number"
-                  min={0}
-                  placeholder="Min stock alert (optional)"
-                  aria-label="Minimum stock before an alert"
-                  value={minStock}
-                  onChange={(e) => setMinStock(e.target.value)}
-                />
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder="Reorder quantity (optional)"
-                  aria-label="Quantity to reorder"
-                  value={reorderQty}
-                  onChange={(e) => setReorderQty(e.target.value)}
-                />
-              </>
-            )}
-
-            <div className="sm:col-span-3">
-              <Button type="submit" disabled={submitOperation.isPending}>
-                {submitOperation.isPending ? "Recording..." : "Execute Stock Operation"}
-              </Button>
-            </div>
-          </form>
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+          ) : (
+            <ul className="divide-y">
+              {shown.map((p) => {
+                const status = statusOf(p);
+                const held = p.inventory.filter((i) => i.quantity > 0);
+                return (
+                  <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+                    {p.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.imageUrl} alt="" className="h-12 w-12 rounded border object-cover" />
+                    ) : (
+                      <span className="flex h-12 w-12 items-center justify-center rounded border bg-slate-50">
+                        <Package className="h-5 w-5 text-slate-400" />
+                      </span>
+                    )}
+                    <div className="min-w-40 flex-1">
+                      <div className="text-sm font-medium text-slate-900">{p.name}</div>
+                      <div className="font-mono text-xs text-slate-500">{p.sku}</div>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {byWarehouse(p).map((w) => (
+                          <Link
+                            key={w.id}
+                            href={`/warehouses?warehouse=${w.id}&find=${encodeURIComponent(p.sku)}`}
+                            title="Show on map"
+                            className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-accent"
+                          >
+                            <MapPin className="h-3 w-3" />
+                            {w.code}: {w.quantity}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="w-28 text-right">
+                      <div className="text-xl font-semibold tabular-nums text-slate-900">
+                        {p.totalStock}
+                        <span className="ml-1 text-xs font-normal text-slate-500">
+                          {p.unitOfMeasure}
+                        </span>
+                      </div>
+                      {p.reservedStock > 0 && (
+                        <div className="text-[11px] text-slate-500">{p.reservedStock} reserved</div>
+                      )}
+                      <Badge variant={STATUS[status].badge}>{STATUS[status].label}</Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button size="sm" onClick={() => start(p, "INWARD")}>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!held.length}
+                        onClick={() => start(p, "OUTWARD")}
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!held.length}
+                        onClick={() => start(p, "TRANSFER")}
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                        Move
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!held.length}
+                        onClick={() => start(p, "ADJUSTMENT")}
+                        title="Correct the count"
+                        aria-label={`Correct the count of ${p.name}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Current Stock by Location</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!inventoryData?.inventory.length ? (
-              <EmptyState
-                icon={Boxes}
-                title="No stock on hand"
-                description="Record an inward stock movement above to populate bin balances."
-              />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b text-xs text-slate-500">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Product</th>
-                      <th className="py-2 pr-3 font-medium">Warehouse / Bin</th>
-                      <th className="py-2 pr-3 font-medium">On Hand</th>
-                      <th className="py-2 font-medium">Reserved</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {inventoryData.inventory.map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50/60">
-                        <td className="py-2 pr-3 font-medium text-slate-900">
-                          <span className="font-mono text-xs text-slate-500">{row.product.sku}</span>{" "}
-                          {row.product.name}
-                        </td>
-                        <td className="py-2 pr-3 text-xs text-slate-600">
-                          {row.location.warehouse.code} / {row.location.code}
-                        </td>
-                        <td className="py-2 pr-3 font-semibold tabular-nums">{row.quantity}</td>
-                        <td className="py-2 tabular-nums text-slate-500">{row.reservedQuantity}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <History className="h-4 w-4 text-primary" />
-              Transaction Ledger
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!txData?.transactions.length ? (
-              <EmptyState
-                icon={History}
-                title="No transactions yet"
-                description="Every stock mutation will be logged here with before/after quantities."
-              />
-            ) : (
-              <div className="space-y-2.5">
-                {txData.transactions.slice(0, 15).map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between rounded-md border p-2.5 text-xs"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          variant={
-                            tx.type === "INWARD"
-                              ? "success"
-                              : tx.type === "OUTWARD"
-                                ? "destructive"
-                                : "outline"
-                          }
-                        >
-                          {tx.type}
-                        </Badge>
-                        <span className="font-medium text-slate-900">
-                          {tx.product.sku} ({tx.quantity})
-                        </span>
-                      </div>
-                      <div className="mt-1 text-slate-500">
-                        {tx.warehouse.code}
-                        {tx.fromLocation ? ` • From ${tx.fromLocation.code}` : ""}
-                        {tx.toLocation ? ` • To ${tx.toLocation.code}` : ""}
-                        {tx.reason ? ` • ${tx.reason}` : ""}
-                      </div>
-                    </div>
-                    <div className="text-right tabular-nums text-slate-500">
-                      <div>
-                        {tx.previousQty} → {tx.newQty}
-                      </div>
-                      <div>{tx.performedBy?.name ?? "System"}</div>
-                    </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <History className="h-4 w-4 text-primary" />
+            Recent activity
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!txData?.transactions.length ? (
+            <p className="text-xs text-slate-500">Nothing yet. Stock changes will be listed here.</p>
+          ) : (
+            <ul className="max-h-96 divide-y overflow-y-auto text-xs">
+              {txData.transactions.map((t) => (
+                <li key={t.id} className="flex flex-wrap justify-between gap-2 py-2">
+                  <div>
+                    <span className="font-medium text-slate-900">{t.product.name}</span>{" "}
+                    <span className="text-slate-700">{movement(t)}</span>
+                    {t.reason && <span className="text-slate-500"> — {t.reason}</span>}
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                  <div className="text-slate-500">
+                    {t.warehouse.code} • {t.performedBy?.name ?? "System"} •{" "}
+                    {new Date(t.createdAt).toLocaleString()}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      {open && (
+        <StockDialog
+          product={open.product}
+          action={open.action}
+          onClose={() => setOpen(null)}
+          onDone={(message) => {
+            setOpen(null);
+            setDone(message);
+          }}
+        />
+      )}
     </div>
   );
 }

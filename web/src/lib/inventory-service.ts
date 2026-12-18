@@ -19,6 +19,8 @@ export interface StockOperationInput {
   /** Alert thresholds to save on the product along with this movement. */
   minStockLevel?: number;
   reorderQuantity?: number;
+  /** A new counting unit, allowed only while the product has no stock. */
+  unitOfMeasure?: string;
 }
 
 export class InventoryError extends Error {
@@ -97,6 +99,19 @@ export async function applyStockOperation(
   });
   if (!product || product.isArchived) {
     throw new InventoryError("Product not found or archived", 404);
+  }
+  if (input.unitOfMeasure !== undefined) {
+    const held = await tx.inventory.aggregate({
+      where: { productId: product.id },
+      _sum: { quantity: true },
+    });
+    if (held._sum.quantity) {
+      throw new InventoryError("The unit cannot change while this product has stock", 409);
+    }
+    await tx.product.update({
+      where: { id: product.id },
+      data: { unitOfMeasure: input.unitOfMeasure },
+    });
   }
   if (input.minStockLevel !== undefined || input.reorderQuantity !== undefined) {
     await tx.product.update({
