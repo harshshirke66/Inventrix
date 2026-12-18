@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { CalendarClock, Check, ChevronDown, FileText, Phone, PhoneCall, Truck } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { daysLate, dispatchProgress } from "@/lib/order-progress";
-import { describeQuantity } from "@/lib/packing";
+import { describeAmount, describeQuantity } from "@/lib/packing";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -129,7 +129,7 @@ export function VendorOrderCard({ order }: { order: Order }) {
           {steps.map((step, index) => (
             <li key={step.label} className="flex flex-col items-center gap-1.5 text-center">
               <div className="flex w-full items-center">
-                <span className={cn("h-0.5 flex-1", index === 0 ? "invisible" : step.done ? "bg-emerald-500" : "bg-slate-200")} />
+                <span className={cn("h-0.5 flex-1", index === 0 ? "invisible" : step.done && steps[index - 1]!.done ? "bg-emerald-500" : "bg-slate-200")} />
                 <span
                   className={cn(
                     "flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold",
@@ -140,7 +140,7 @@ export function VendorOrderCard({ order }: { order: Order }) {
                 >
                   {step.done ? <Check className="h-3.5 w-3.5" /> : index + 1}
                 </span>
-                <span className={cn("h-0.5 flex-1", index === steps.length - 1 ? "invisible" : steps[index + 1]!.done ? "bg-emerald-500" : "bg-slate-200")} />
+                <span className={cn("h-0.5 flex-1", index === steps.length - 1 ? "invisible" : step.done && steps[index + 1]!.done ? "bg-emerald-500" : "bg-slate-200")} />
               </div>
               <span className={cn("text-xs", step.done ? "font-medium text-slate-800" : "text-slate-400")}>
                 {step.label}
@@ -164,6 +164,16 @@ export function VendorOrderCard({ order }: { order: Order }) {
                 <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${percent}%` }} />
                 </div>
+                {!received && i.dispatchedQty < i.quantity && (
+                  <p className="text-xs font-medium text-amber-700">
+                    Pending:{" "}
+                    {describeAmount(i.quantity - i.dispatchedQty, {
+                      ...i,
+                      unit: i.product.unitOfMeasure,
+                    })}{" "}
+                    not dispatched yet
+                  </p>
+                )}
               </div>
             );
           })}

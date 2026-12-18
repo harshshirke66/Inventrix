@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { daysLate, indiaToday, isCallingHour } from "@/lib/order-progress";
-import { describeQuantity } from "@/lib/packing";
+import { describeAmount, describeQuantity } from "@/lib/packing";
 import { sendCallPush } from "@/lib/push";
 
 /** How long a call waits to be answered: long enough to open the app from a notification. */
@@ -103,13 +103,17 @@ export function callInstructions(order: {
     `Vendor: ${order.supplier.name}${order.supplier.contactName ? `, contact ${order.supplier.contactName}` : ""}.`,
     `Order ${order.poNumber}. Needed by ${date(order.deadlineAt)}. Vendor's promised arrival: ${date(order.expectedAt)}.`,
     ...order.items.map((i) => {
-      const ordered = describeQuantity({ ...i, unit: i.product.unitOfMeasure });
-      return `- ${i.product.name}: ordered ${ordered}, dispatched ${i.dispatchedQty} ${i.product.unitOfMeasure}.`;
+      const line = { ...i, unit: i.product.unitOfMeasure };
+      const left = i.quantity - i.dispatchedQty;
+      return `- ${i.product.name}: ordered ${describeQuantity(line)}, dispatched ${describeAmount(i.dispatchedQty, line)}, still pending ${left ? describeAmount(left, line) : "nothing"}.`;
     }),
     late
       ? `The order is ${late} day(s) late. Ask the reason for the delay and a firm new arrival date.`
       : "Ask how much has been dispatched and when it will arrive.",
     "Ask one question at a time. Repeat back the date and quantities to confirm them.",
+    "Every ordered pack must be accounted for. If the vendor mentions only part of an order (say 2 of 5 boxes), state how many are still pending and ask when those will be dispatched and arrive.",
+    "Do not say goodbye until the vendor has answered about the pending quantity, or has clearly said they cannot confirm it.",
+    "Before ending, repeat for each product: dispatched, pending, and the date for each.",
     "Do not promise payments, prices or changes to the order. Then thank them and say goodbye.",
     `Today is ${indiaToday()}.`,
   ].join("\n");

@@ -183,6 +183,7 @@ function OrderCard({ order }: { order: Order }) {
         </View>
         <Text style={styles.muted}>
           {dispatched} of {ordered} dispatched
+          {dispatched < ordered ? ` · ${ordered - dispatched} pending` : ""}
           {order.expectedAt ? ` · arriving ${shortDate(order.expectedAt)}` : ""}
         </Text>
       </View>

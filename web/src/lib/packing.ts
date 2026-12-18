@@ -26,3 +26,14 @@ export function describeQuantity(line: {
   const inner = line.packInner ? `, ${line.packInner} boxes per pallet` : "";
   return `${total} (${count} ${packName(line.packType, count)} × ${line.boxSize}${inner})`;
 }
+
+/** Part of a line in the words people use: "3 boxes (45 UNIT)", or "45 UNIT" when loose. */
+export function describeAmount(
+  units: number,
+  line: { unit: string; boxSize: number | null; packType: string | null }
+) {
+  const plain = `${units} ${line.unit}`;
+  if (!line.boxSize || units % line.boxSize !== 0) return plain;
+  const count = units / line.boxSize;
+  return `${count} ${packName(line.packType, count)} (${plain})`;
+}

@@ -124,7 +124,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           data: {
             vendorUpdatedAt: new Date(),
             ...(result?.expectedDate ? { expectedAt: new Date(result.expectedDate) } : {}),
-            ...(result?.delayReason ? { vendorNote: result.delayReason } : {}),
+            ...(result?.delayReason || result?.pending
+              ? { vendorNote: [result.pending, result.delayReason].filter(Boolean).join(" ") }
+              : {}),
           },
         }),
         prisma.notification.create({
