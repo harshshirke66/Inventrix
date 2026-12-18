@@ -59,8 +59,8 @@ export default function Home() {
             <Text style={{ color: "#fff", fontSize: 18, fontWeight: "800" }}>Scan a box</Text>
             <Text style={{ color: "#cbd2e1", fontSize: 13 }}>
               {waiting
-                ? `${waiting} box${waiting === 1 ? "" : "es"} waiting to be scanned`
-                : "Scan it in and see where it belongs"}
+                ? `${waiting} box${waiting === 1 ? "" : "es"} waiting to be checked in`
+                : "Scan it, check it in, shelve it"}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color="#fff" />

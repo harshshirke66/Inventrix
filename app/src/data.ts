@@ -63,6 +63,14 @@ export const useToScan = () =>
     })
   );
 
+export const useCheckedIn = () =>
+  useFresh(
+    useQuery({
+      queryKey: ["boxes", "checked"],
+      queryFn: () => api<{ boxes: Box[] }>("/api/boxes?checked=1").then((r) => r.boxes),
+    })
+  );
+
 export const useProducts = () =>
   useFresh(useQuery({
     queryKey: ["products"],

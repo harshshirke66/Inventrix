@@ -125,7 +125,7 @@ function Details({ product }: { product: Product }) {
               ? boxes.isLoading
                 ? "Loading..."
                 : "No box barcodes yet. They are made when stock is added."
-              : `${boxes.data.length} in stock, ${waiting} still to be scanned in. Print labels from the website.`}
+              : `${boxes.data.length} in stock, ${waiting} still to be checked in. Print labels from the website.`}
           </Text>
           {boxes.error && <Message text={boxes.error.message} error />}
           {boxes.data?.slice(0, 100).map((b) => (
@@ -147,7 +147,7 @@ function Details({ product }: { product: Product }) {
                   color: b.scannedAt ? colors.green : colors.amber,
                 }}
               >
-                {b.scannedAt ? "Scanned in" : "To scan"}
+                {b.scannedAt ? "Checked in" : "To check in"}
               </Text>
             </View>
           ))}

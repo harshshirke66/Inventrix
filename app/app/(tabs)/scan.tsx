@@ -5,14 +5,18 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "../../src/api";
-import { useToScan, type Box } from "../../src/data";
+import { useCheckedIn, useProducts, useToScan, type Box } from "../../src/data";
 import { colors } from "../../src/theme";
-import { Button, Card, Field, Message, FormScroll, styles } from "../../src/ui";
+import { Button, Card, Chips, Field, Message, FormScroll, Photo, styles } from "../../src/ui";
 
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
   const [typed, setTyped] = useState("");
+  const [list, setList] = useState<"pending" | "checked">("pending");
   const waiting = useToScan();
+  const checked = useCheckedIn();
+  const products = useProducts();
+  const photoOf = (sku: string) => products.data?.find((p) => p.sku === sku)?.imageUrl ?? null;
   // The camera is only on while this tab is showing.
   const [focused, setFocused] = useState(false);
   useFocusEffect(
@@ -25,31 +29,41 @@ export default function Scan() {
   const busy = useRef(false);
   const [paused, setPaused] = useState(false);
 
-  const scan = useMutation({
+  // Scanning only looks the box up. Nothing changes until "Check in" is pressed.
+  const lookup = useMutation({
     mutationFn: async (code: string) => {
-      try {
-        return await api<{ box: Box; alreadyScanned: boolean }>("/api/boxes/scan", {
-          method: "POST",
-          body: { code },
-        });
-      } catch (error) {
-        // Not a box code: it may be a maker's barcode or a SKU.
-        if (!(error instanceof ApiError) || error.status !== 404) throw error;
-        const found = await api<{ product: { id: string } }>(
-          `/api/products/barcode/${encodeURIComponent(code)}`
-        ).catch(() => {
-          throw error;
-        });
-        router.push({ pathname: "/product/[id]", params: { id: found.product.id } });
-        return null;
-      }
+      const { boxes } = await api<{ boxes: Box[] }>(
+        `/api/boxes?code=${encodeURIComponent(code.toUpperCase())}`
+      );
+      if (boxes[0]) return boxes[0];
+      // Not a box code: it may be a maker's barcode or a SKU.
+      const found = await api<{ product: { id: string } }>(
+        `/api/products/barcode/${encodeURIComponent(code)}`
+      ).catch((error) => {
+        if (error instanceof ApiError && error.status === 404) {
+          throw new Error("No box has this code");
+        }
+        throw error;
+      });
+      router.push({ pathname: "/product/[id]", params: { id: found.product.id } });
+      return null;
     },
-    onSuccess: (result) =>
+    onSuccess: (found) =>
       void Haptics.notificationAsync(
-        result?.alreadyScanned
+        found?.scannedAt || found?.removedAt
           ? Haptics.NotificationFeedbackType.Warning
           : Haptics.NotificationFeedbackType.Success
       ),
+    onError: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
+  });
+
+  const checkIn = useMutation({
+    mutationFn: (code: string) =>
+      api<{ box: Box; alreadyScanned: boolean }>("/api/boxes/scan", {
+        method: "POST",
+        body: { code },
+      }),
+    onSuccess: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
     onError: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
   });
 
@@ -57,17 +71,19 @@ export default function Scan() {
     if (busy.current || !code.trim()) return;
     busy.current = true;
     setPaused(true);
-    scan.mutate(code.trim());
+    lookup.mutate(code.trim());
   }
 
   function next() {
     busy.current = false;
     setPaused(false);
     setTyped("");
-    scan.reset();
+    lookup.reset();
+    checkIn.reset();
   }
 
-  const box = scan.data?.box;
+  const box = checkIn.data?.box ?? lookup.data;
+  const rows = list === "pending" ? waiting : checked;
 
   return (
     <FormScroll style={styles.screen} contentContainerStyle={styles.content}>
@@ -110,17 +126,30 @@ export default function Scan() {
         )}
       </View>
 
-      {scan.isPending && <Text style={[styles.muted, { textAlign: "center" }]}>Checking...</Text>}
-      {scan.error && <Message text={scan.error.message} error />}
+      {lookup.isPending && <Text style={[styles.muted, { textAlign: "center" }]}>Looking...</Text>}
+      {lookup.error && <Message text={lookup.error.message} error />}
 
       {box && (
         <Card>
-          <Message
-            text={scan.data?.alreadyScanned ? "Already scanned in earlier" : "Box scanned in"}
-            error={scan.data?.alreadyScanned}
-          />
-          <Text style={styles.heading}>{box.product.name}</Text>
-          <Text style={styles.muted}>{box.code}</Text>
+          {checkIn.data ? (
+            <Message
+              text={
+                checkIn.data.alreadyScanned ? "Someone had already checked this in" : "Checked in"
+              }
+              error={checkIn.data.alreadyScanned}
+            />
+          ) : box.removedAt ? (
+            <Message text="This box has already left the warehouse" error />
+          ) : box.scannedAt ? (
+            <Message text={`Already checked in on ${new Date(box.scannedAt).toLocaleString()}`} />
+          ) : null}
+          <View style={{ alignItems: "center" }}>
+            <Photo path={photoOf(box.product.sku)} size={180} />
+          </View>
+          <Text style={styles.title}>{box.product.name}</Text>
+          <Text style={styles.muted}>
+            {box.product.sku} · Box {box.code}
+          </Text>
           <Text style={styles.text}>
             {box.quantity} {box.product.unitOfMeasure} in this box
           </Text>
@@ -133,60 +162,92 @@ export default function Scan() {
               {box.location.warehouse.code} · {box.location.warehouse.name}
             </Text>
           </View>
+          {checkIn.error && <Message text={checkIn.error.message} error />}
+          {!checkIn.data && !box.scannedAt && !box.removedAt && (
+            <Button
+              title="Check in"
+              icon="checkmark-circle-outline"
+              busy={checkIn.isPending}
+              onPress={() => checkIn.mutate(box.code)}
+            />
+          )}
         </Card>
       )}
 
-      {paused && !scan.isPending ? (
-        <Button title="Scan next" icon="scan" onPress={next} />
-      ) : (
-        <Card>
-          <Field
-            label="Or type the code"
-            value={typed}
-            onChangeText={setTyped}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            placeholder="SKU-123456-0001"
-            onSubmitEditing={() => handle(typed)}
-          />
+      {paused ? (
+        !lookup.isPending && (
           <Button
-            title="Check code"
-            outline
-            onPress={() => handle(typed)}
-            disabled={!typed.trim()}
+            title="Scan next"
+            icon="scan"
+            outline={Boolean(box && !checkIn.data && !box.scannedAt && !box.removedAt)}
+            disabled={checkIn.isPending}
+            onPress={next}
           />
-        </Card>
-      )}
+        )
+      ) : (
+        <>
+          <Card>
+            <Field
+              label="Or type the code"
+              value={typed}
+              onChangeText={setTyped}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              placeholder="SKU-123456-0001"
+              onSubmitEditing={() => handle(typed)}
+            />
+            <Button title="Find box" outline onPress={() => handle(typed)} disabled={!typed.trim()} />
+          </Card>
 
-      {!paused && (
-        <Card>
-          <Text style={styles.heading}>
-            To scan in{waiting.data ? ` (${waiting.data.length})` : ""}
-          </Text>
-          {waiting.error && <Message text={waiting.error.message} error />}
-          {!waiting.data?.length && !waiting.error && (
-            <Text style={styles.muted}>
-              {waiting.isLoading ? "Loading..." : "All boxes are scanned in."}
-            </Text>
-          )}
-          {waiting.data?.slice(0, 50).map((b) => (
-            <View
-              key={`${b.product.sku}-${b.code}`}
-              style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 10, gap: 2 }}
-            >
-              <Text style={styles.heading}>{b.product.name}</Text>
-              <Text style={styles.text}>
-                {b.code} · {b.quantity} {b.product.unitOfMeasure}
-              </Text>
+          <Chips
+            value={list}
+            onChange={setList}
+            options={[
+              {
+                value: "pending",
+                label: `To check in${waiting.data ? ` (${waiting.data.length})` : ""}`,
+              },
+              {
+                value: "checked",
+                label: `Checked in${checked.data ? ` (${checked.data.length})` : ""}`,
+              },
+            ]}
+          />
+          <Card>
+            {rows.error && <Message text={rows.error.message} error />}
+            {!rows.data?.length && !rows.error && (
               <Text style={styles.muted}>
-                Keep at {b.location.warehouse.code} / {b.location.code}
+                {rows.isLoading
+                  ? "Loading..."
+                  : list === "pending"
+                    ? "All boxes are checked in."
+                    : "Nothing has been checked in yet."}
               </Text>
-            </View>
-          ))}
-          {(waiting.data?.length ?? 0) > 50 && (
-            <Text style={styles.muted}>Showing the first 50.</Text>
-          )}
-        </Card>
+            )}
+            {rows.data?.slice(0, 50).map((b) => (
+              <View key={`${b.product.sku}-${b.code}`} style={styles.row}>
+                <Photo path={photoOf(b.product.sku)} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.heading}>{b.product.name}</Text>
+                  <Text style={styles.text}>
+                    {b.code} · {b.quantity} {b.product.unitOfMeasure}
+                  </Text>
+                  <Text style={styles.muted}>
+                    {b.location.warehouse.code} / {b.location.code}
+                  </Text>
+                  {b.scannedAt && (
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colors.green }}>
+                      Checked in {new Date(b.scannedAt).toLocaleString()}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            ))}
+            {(rows.data?.length ?? 0) > 50 && (
+              <Text style={styles.muted}>Showing the first 50.</Text>
+            )}
+          </Card>
+        </>
       )}
     </FormScroll>
   );
