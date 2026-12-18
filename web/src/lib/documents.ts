@@ -47,11 +47,15 @@ export async function documentLinks(order: {
     .setSubject(order.id)
     .setExpirationTime("90d")
     .sign(linkKey());
-  return documentsFor(order).map((kind) => ({
+  const link = (kind: string, title: string) => ({
     kind,
-    title: DOCUMENTS[kind].title,
+    title,
     path: `/api/documents/${order.id}/${kind}?t=${token}`,
-  }));
+  });
+  return [
+    ...documentsFor(order).map((kind) => link(kind, DOCUMENTS[kind].title)),
+    link("verify", "Verify record"),
+  ];
 }
 
 export async function mayOpen(token: string, orderId: string) {
@@ -190,7 +194,7 @@ th{background:#067647;color:#fff}
 };
 
 /** A page that prints, or saves as PDF, on one A4 sheet. */
-export function renderDocument(kind: DocumentKind, order: DocumentOrder) {
+export function renderDocument(kind: DocumentKind, order: DocumentOrder, verifyCode = "") {
   const lines = order.items
     .map((item) => ({
       item,
@@ -309,6 +313,7 @@ ${signatures("Checked by", "Warehouse manager")}`,
 <body>
 <button onclick="window.print()">Print / Save as PDF</button>
 <main class="sheet">${bodies[kind]()}
+${verifyCode ? `<div style="margin-top:28px;display:flex;align-items:center;gap:12px;font-size:12px;color:#667085"><div style="width:96px">${verifyCode}</div><span>Scan to check that this order has not been changed since it was recorded.</span></div>` : ""}
 </main>
 </body>
 </html>`;

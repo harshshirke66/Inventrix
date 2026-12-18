@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { recordProof } from "@/lib/proofs";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { callInstructions, liveModel } from "@/lib/order-calls";
 import { mailDispatchDocuments } from "@/lib/documents";
@@ -140,6 +141,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }),
       ]);
     }
+    if (spoke) await recordProof(call.orderId, "call", call.id);
+    if (dispatched.length) await recordProof(call.orderId, "dispatch");
     if (dispatched.length) await mailDispatchDocuments(call.orderId, request.url);
     return apiSuccess({ summary: result?.summary ?? null });
   } catch (error) {

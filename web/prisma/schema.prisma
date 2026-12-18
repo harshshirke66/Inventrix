@@ -585,6 +585,7 @@ model PurchaseOrder {
   /// The date the buyer needs the goods by.
   deadlineAt      DateTime?           @map("deadline_at")
   followups       OrderCall[]
+  proofs          Proof[]
   createdAt       DateTime            @default(now()) @map("created_at")
   updatedAt       DateTime            @updatedAt @map("updated_at")
 
@@ -735,4 +736,25 @@ model MisplacementAttempt {
 
   @@index([orgId, createdAt])
   @@map("misplacement_attempts")
+}
+
+/// A tamper-evident record of one step of an order.
+model Proof {
+  id        String   @id @default(cuid())
+  orderId   String   @map("order_id")
+  /// order, dispatch, call or receipt.
+  kind      String
+  /// The call, for a call record.
+  ref       String?
+  data      Json
+  hash      String
+  prevHash  String?  @map("prev_hash")
+  /// The blockchain transaction holding the hash, when one was sent.
+  txHash    String?  @map("tx_hash")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("proofs")
 }

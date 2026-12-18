@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { recordProof } from "@/lib/proofs";
 import { documentLinks, publicOrigin } from "@/lib/documents";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { sendOrderMail } from "@/lib/mailer";
@@ -118,6 +119,7 @@ export async function POST(request: Request) {
       },
     });
 
+    await recordProof(order.id, "order");
     const emailed = supplier.email
       ? await sendOrderMail(
           {

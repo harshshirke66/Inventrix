@@ -1,6 +1,13 @@
+import QRCode from "qrcode";
 import { prisma } from "@/lib/db";
 import { apiError, handleApiError } from "@/lib/api-response";
-import { documentsFor, isDocumentKind, mayOpen, renderDocument } from "@/lib/documents";
+import {
+  documentsFor,
+  isDocumentKind,
+  mayOpen,
+  publicOrigin,
+  renderDocument,
+} from "@/lib/documents";
 
 /** One paper of one order, opened with the signed link from an email, the website or the app. */
 export async function GET(
@@ -26,11 +33,15 @@ export async function GET(
       orderBy: { createdAt: "asc" },
       select: { name: true, email: true },
     });
-    const html = renderDocument(kind, {
-      ...order,
-      buyer,
-      items: order.items.map((i) => ({ ...i, unitPrice: Number(i.unitPrice) })),
-    });
+    const code = await QRCode.toString(
+      `${publicOrigin(request.url)}/api/documents/${id}/verify?t=${token}`,
+      { type: "svg", margin: 0 }
+    );
+    const html = renderDocument(
+      kind,
+      { ...order, buyer, items: order.items.map((i) => ({ ...i, unitPrice: Number(i.unitPrice) })) },
+      code
+    );
     return new Response(html, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",

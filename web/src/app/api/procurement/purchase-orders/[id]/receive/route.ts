@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { recordProof } from "@/lib/proofs";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { applyStockOperation, InventoryError } from "@/lib/inventory-service";
 
@@ -61,6 +62,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
     });
 
+    await recordProof(id, "receipt");
     return apiSuccess({ received: true });
   } catch (error) {
     if (error instanceof InventoryError) {

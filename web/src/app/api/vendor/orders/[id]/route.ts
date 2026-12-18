@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { recordProof } from "@/lib/proofs";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { dispatchProgress } from "@/lib/order-progress";
 import { mailDispatchDocuments } from "@/lib/documents";
@@ -68,6 +69,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         },
       }),
     ]);
+    if (progress.dispatched !== before) await recordProof(id, "dispatch");
     if (progress.dispatched > before) await mailDispatchDocuments(id, request.url);
     return apiSuccess({ progress });
   } catch (error) {
