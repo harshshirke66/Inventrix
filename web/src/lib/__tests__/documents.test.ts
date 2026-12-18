@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { documentLinks, documentsFor, mayOpen, renderDocument } from "../documents";
+import { amountInWords, documentLinks, documentsFor, mayOpen, renderDocument } from "../documents";
 import { verifySessionToken } from "../auth";
 
 const order = {
@@ -55,4 +55,15 @@ test("a document link opens its own order only and cannot sign anyone in", async
   assert.equal(await mayOpen(token, "o1"), true);
   assert.equal(await mayOpen(token, "o2"), false);
   assert.equal(await verifySessionToken(token), null);
+});
+
+test("a challan carries no prices and an invoice spells its total", () => {
+  const challan = renderDocument("challan", order);
+  assert.doesNotMatch(challan, /\u20b9/);
+  assert.match(challan, /2 boxes/);
+  assert.match(renderDocument("invoice", order), /Rupees Three Hundred only/);
+  assert.equal(
+    amountInWords(125000.5),
+    "Rupees One Lakh Twenty Five Thousand and Fifty Paise only"
+  );
 });
