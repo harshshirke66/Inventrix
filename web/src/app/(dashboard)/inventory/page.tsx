@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader, EmptyState } from "@/components/ui/page-header";
+import { PageHeader, EmptyState, Loading } from "@/components/ui/page-header";
 import { BoxLabels, type BoxRow } from "@/components/box-labels";
 import { StockDialog, type StockAction, type StockProduct } from "@/components/stock-dialog";
 
@@ -101,10 +101,11 @@ export default function InventoryPage() {
   const [labels, setLabels] = useState<{ product: StockProduct; created?: BoxRow[] } | null>(null);
 
   const { data: products, isLoading } = useQuery({
+    refetchInterval: 30_000,
     queryKey: ["products", "all-stock"],
     queryFn: fetchAllProducts,
   });
-  const { data: txData } = useQuery({
+  const { data: txData, isLoading: loadingTx } = useQuery({
     queryKey: ["inventory-transactions"],
     queryFn: () => apiFetch<{ transactions: TransactionRow[] }>("/api/inventory/transactions"),
   });
@@ -305,7 +306,9 @@ export default function InventoryPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {!txData?.transactions.length ? (
+          {loadingTx ? (
+<Loading />
+) : !txData?.transactions.length ? (
             <p className="text-xs text-slate-500">Nothing yet. Stock changes will be listed here.</p>
           ) : (
             <ul className="max-h-96 divide-y overflow-y-auto text-xs">

@@ -15,7 +15,7 @@ import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader, EmptyState } from "@/components/ui/page-header";
+import { PageHeader, EmptyState, Loading } from "@/components/ui/page-header";
 
 interface ReplenishmentRequest {
   id: string;
@@ -92,18 +92,18 @@ export default function ProcurementPage() {
   const [selectedSuppliers, setSelectedSuppliers] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
 
-  const { data: repData } = useQuery({
+  const { data: repData, isLoading: loadingRequests } = useQuery({
     queryKey: ["procurement-replenishment"],
     queryFn: () =>
       apiFetch<{ requests: ReplenishmentRequest[] }>("/api/procurement/replenishment"),
   });
 
-  const { data: callsData } = useQuery({
+  const { data: callsData, isLoading: loadingCalls } = useQuery({
     queryKey: ["procurement-calls"],
     queryFn: () => apiFetch<{ calls: SupplierCallRecord[] }>("/api/procurement/calls"),
   });
 
-  const { data: poData } = useQuery({
+  const { data: poData, isLoading: loadingPos } = useQuery({
     queryKey: ["procurement-pos"],
     queryFn: () =>
       apiFetch<{ purchaseOrders: PurchaseOrderRecord[] }>("/api/procurement/purchase-orders"),
@@ -259,7 +259,9 @@ export default function ProcurementPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {!repData?.requests.length ? (
+          {loadingRequests ? (
+<Loading />
+) : !repData?.requests.length ? (
             <EmptyState
               icon={PhoneCall}
               title="No open replenishment requests"
@@ -361,7 +363,9 @@ export default function ProcurementPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {!callsData?.calls.length ? (
+          {loadingCalls ? (
+<Loading />
+) : !callsData?.calls.length ? (
             <EmptyState
               icon={MessageSquare}
               title="No supplier calls yet"
@@ -456,7 +460,9 @@ export default function ProcurementPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {!poData?.purchaseOrders.length ? (
+          {loadingPos ? (
+<Loading />
+) : !poData?.purchaseOrders.length ? (
             <EmptyState
               icon={FileText}
               title="No purchase orders drafted"

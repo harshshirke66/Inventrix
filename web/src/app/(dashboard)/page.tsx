@@ -26,7 +26,7 @@ import {
 } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader, EmptyState } from "@/components/ui/page-header";
+import { PageHeader, EmptyState, Loading } from "@/components/ui/page-header";
 import { apiFetch } from "@/lib/api-client";
 
 interface HealthResponse {
@@ -78,6 +78,7 @@ export default function OperationsOverviewPage() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["dashboard-metrics"],
     queryFn: () => apiFetch<DashboardMetricsResponse>("/api/dashboard/metrics"),
+    refetchInterval: 30_000,
   });
 
   const m = data?.metrics;
@@ -189,7 +190,9 @@ export default function OperationsOverviewPage() {
             <CardDescription>Live unit counts across active product categories</CardDescription>
           </CardHeader>
           <CardContent className="h-64">
-            {!data?.stockByCategory.length ? (
+            {isLoading ? (
+<Loading />
+) : !data?.stockByCategory.length ? (
               <EmptyState
                 icon={Boxes}
                 title="No inventory recorded yet"
@@ -224,7 +227,9 @@ export default function OperationsOverviewPage() {
             <CardDescription>Triggered automatically when available stock hits threshold</CardDescription>
           </CardHeader>
           <CardContent>
-            {!data?.alerts.length ? (
+            {isLoading ? (
+<Loading />
+) : !data?.alerts.length ? (
               <EmptyState
                 icon={AlertTriangle}
                 title="No active low-stock alerts"
@@ -261,7 +266,9 @@ export default function OperationsOverviewPage() {
           </Link>
         </CardHeader>
         <CardContent>
-          {!data?.recentTransactions.length ? (
+          {isLoading ? (
+<Loading />
+) : !data?.recentTransactions.length ? (
             <EmptyState
               icon={ArrowLeftRight}
               title="No stock transactions yet"

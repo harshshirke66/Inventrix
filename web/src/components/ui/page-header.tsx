@@ -21,6 +21,10 @@ export function PageHeader({
   );
 }
 
+export function Loading() {
+  return <p className="animate-pulse py-8 text-center text-xs text-slate-500">Loading...</p>;
+}
+
 export function EmptyState({
   icon: Icon,
   title,

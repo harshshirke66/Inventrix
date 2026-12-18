@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader, EmptyState } from "@/components/ui/page-header";
+import { PageHeader, EmptyState, Loading } from "@/components/ui/page-header";
 import { FloorPlanLegend } from "@/components/floor-plan";
 import { FloorView } from "@/components/floor-view";
 import { WarehouseForm } from "@/components/warehouse-form";
@@ -59,7 +59,7 @@ export default function WarehousesPage() {
   const [error, setError] = useState<string | null>(null);
   const [find, setFind] = useState("");
 
-  const { data: warehousesData } = useQuery({
+  const { data: warehousesData, isLoading: loadingWarehouses } = useQuery({
     queryKey: ["warehouses"],
     queryFn: () => apiFetch<{ warehouses: WarehouseSummary[] }>("/api/warehouses"),
   });
@@ -67,7 +67,9 @@ export default function WarehousesPage() {
   const activeWarehouseId = selectedWarehouseId || warehousesData?.warehouses[0]?.id || "";
   const activeWarehouse = warehousesData?.warehouses.find((w) => w.id === activeWarehouseId);
 
-  const { data: detailData } = useQuery({
+  const { data: detailData, isLoading: loadingDetail } = useQuery({
+    // Workers check boxes in from phones while this is open.
+    refetchInterval: 15_000,
     queryKey: ["warehouse-locations", activeWarehouseId],
     enabled: Boolean(activeWarehouseId),
     queryFn: () =>
@@ -185,7 +187,9 @@ export default function WarehousesPage() {
         />
       )}
 
-      {!warehousesData?.warehouses.length ? (
+      {loadingWarehouses ? (
+<Loading />
+) : !warehousesData?.warehouses.length ? (
         <EmptyState
           icon={WarehouseIcon}
           title="No warehouses configured"
@@ -430,7 +434,9 @@ export default function WarehousesPage() {
               </form>
             </CardHeader>
             <CardContent>
-              {!detailData?.locations.length ? (
+              {loadingDetail ? (
+<Loading />
+) : !detailData?.locations.length ? (
                 <EmptyState
                   icon={Grid}
                   title="No storage bins yet"

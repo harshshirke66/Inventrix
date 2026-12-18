@@ -50,6 +50,7 @@ export function BoxLabels({
 }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["boxes", product.id],
+    refetchInterval: 15_000,
     enabled: !created,
     queryFn: () => apiFetch<{ boxes: BoxRow[] }>(`/api/boxes?productId=${product.id}`),
   });

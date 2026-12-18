@@ -2,27 +2,18 @@ import { prisma } from "@/lib/db";
 import { apiSuccess } from "@/lib/api-response";
 
 export async function GET() {
-  let databaseStatus: "connected" | "unavailable" = "unavailable";
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-    databaseStatus = "connected";
-  } catch {
-    databaseStatus = "unavailable";
-  }
-
-  let aiServiceStatus: "connected" | "unavailable" = "unavailable";
+  // Checked side by side, and briefly, so a sleeping AI service does not hold up the answer.
   const aiUrl = process.env.AI_SERVICE_URL || "http://localhost:8000";
-  try {
-    const res = await fetch(`${aiUrl}/health`, {
-      signal: AbortSignal.timeout(4000),
-      cache: "no-store",
-    });
-    if (res.ok) {
-      aiServiceStatus = "connected";
-    }
-  } catch {
-    aiServiceStatus = "unavailable";
-  }
+  const [databaseStatus, aiServiceStatus] = await Promise.all([
+    prisma.$queryRaw`SELECT 1`.then(
+      () => "connected" as const,
+      () => "unavailable" as const
+    ),
+    fetch(`${aiUrl}/health`, { signal: AbortSignal.timeout(1500), cache: "no-store" }).then(
+      (res) => (res.ok ? ("connected" as const) : ("unavailable" as const)),
+      () => "unavailable" as const
+    ),
+  ]);
 
   return apiSuccess({
     service: "inventrix-web",

@@ -17,8 +17,6 @@ export function Providers({ children }: { children: ReactNode }) {
       defaultOptions: {
         queries: {
           staleTime: 30 * 1000,
-          // Workers check boxes in from phones, so open screens re-read on their own.
-          refetchInterval: 15 * 1000,
           retry: 1,
         },
       },
