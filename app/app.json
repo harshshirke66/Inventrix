@@ -8,10 +8,14 @@
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "ios": {
-      "bundleIdentifier": "com.inventrix.app"
+      "bundleIdentifier": "com.inventrix.app",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Inventrix uses the microphone for follow-up calls about your orders."
+      }
     },
     "android": {
       "package": "com.inventrix.app",
+      "permissions": ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"

@@ -9,7 +9,7 @@ import { Button, Chips, Field, Message, FormScroll, styles } from "../src/ui";
 
 export default function Login() {
   const { signIn } = useAuth();
-  const [as, setAs] = useState<SignInAs>("admin");
+  const [as, setAs] = useState<SignInAs>("manager");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);

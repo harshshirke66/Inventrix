@@ -50,7 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       select: { email: true },
     });
     const sent = await sendInvites(
-      [{ name, email: account.email, password }],
+      [{ name, email: account.email, password, appOnly: true }],
       new URL("/login", request.url).toString(),
       { reset: Boolean(supplier.userId) }
     );

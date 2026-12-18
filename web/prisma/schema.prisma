@@ -580,6 +580,9 @@ model PurchaseOrder {
   expectedAt      DateTime?           @map("expected_at")
   vendorNote      String?             @map("vendor_note")
   vendorUpdatedAt DateTime?           @map("vendor_updated_at")
+  /// The date the buyer needs the goods by.
+  deadlineAt      DateTime?           @map("deadline_at")
+  followups       OrderCall[]
   createdAt       DateTime            @default(now()) @map("created_at")
   updatedAt       DateTime            @updatedAt @map("updated_at")
 
@@ -602,11 +605,32 @@ model PurchaseOrderItem {
   unitPrice       Decimal @map("unit_price") @db.Decimal(12, 2)
   totalPrice      Decimal @map("total_price") @db.Decimal(12, 2)
   dispatchedQty   Int     @default(0) @map("dispatched_qty")
+  /// Units in one box, when the line was ordered in boxes.
+  boxSize         Int?    @map("box_size")
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])
 
   @@map("purchase_order_items")
+}
+
+/// A follow-up voice call to a vendor about one order, made by the AI in the app.
+model OrderCall {
+  id         String    @id @default(cuid())
+  orderId    String    @map("order_id")
+  /// RINGING, IN_PROGRESS, DONE or MISSED.
+  status     String    @default("RINGING")
+  /// Placed by the system because the order was late.
+  automatic  Boolean   @default(false)
+  transcript Json?
+  summary    String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  endedAt    DateTime? @map("ended_at")
+
+  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_calls")
 }
 
 // ── Misplaced Inventory Module (3-Layer Detection & Resolution) ──────────────

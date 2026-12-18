@@ -10,6 +10,8 @@ const PUBLIC_PATHS = [
   "/api/health",
   // The map the phone app embeds: an empty shell until the app passes it data.
   "/embed/map",
+  // The voice call screen, likewise empty until the app hands it a one-time token.
+  "/embed/call",
 ];
 
 export async function middleware(request: NextRequest) {

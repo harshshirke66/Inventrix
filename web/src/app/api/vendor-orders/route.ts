@@ -16,6 +16,11 @@ export async function GET(request: Request) {
       orderBy: { createdAt: "desc" },
       take: 100,
       include: {
+        followups: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: { id: true, status: true, automatic: true, summary: true, transcript: true, createdAt: true },
+        },
         supplier: { select: { name: true, userId: true } },
         items: {
           include: { product: { select: { sku: true, name: true, unitOfMeasure: true } } },
@@ -36,18 +41,22 @@ const orderSchema = z.object({
         productId: z.string().min(1),
         quantity: z.number().int().min(1).max(1_000_000),
         unitPrice: z.number().min(0).max(10_000_000).default(0),
+        /** Units in one box, when ordering in boxes. */
+        boxSize: z.number().int().min(1).max(100_000).optional(),
       })
     )
     .min(1)
     .max(50),
   notes: z.string().trim().max(500).optional(),
+  /** YYYY-MM-DD the goods are needed by. */
+  deadline: z.string().date().optional(),
 });
 
 /** Places an order for one or many products with a vendor and tells them by email. */
 export async function POST(request: Request) {
   try {
     const session = await requireAuth(request, "procurement:write");
-    const { supplierId, items, notes } = orderSchema.parse(await request.json());
+    const { supplierId, items, notes, deadline } = orderSchema.parse(await request.json());
 
     const [supplier, products] = await Promise.all([
       prisma.supplier.findFirst({
@@ -62,6 +71,10 @@ export async function POST(request: Request) {
     const byId = new Map(products.map((p) => [p.id, p]));
     if (items.some((i) => !byId.has(i.productId))) return apiError("Product not found", 404);
 
+    if (items.some((i) => i.boxSize && i.quantity % i.boxSize !== 0)) {
+      return apiError("Quantity must be a whole number of boxes", 400);
+    }
+
     const poNumber = `PO-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 4).toUpperCase()}`;
     const lines = items.map((i) => ({ ...i, totalPrice: Number((i.quantity * i.unitPrice).toFixed(2)) }));
     const order = await prisma.purchaseOrder.create({
@@ -72,6 +85,7 @@ export async function POST(request: Request) {
         currency: "INR",
         totalAmount: Number(lines.reduce((sum, l) => sum + l.totalPrice, 0).toFixed(2)),
         notes: notes || null,
+        deadlineAt: deadline ? new Date(deadline) : null,
         createdById: session.sub,
         approvedById: session.sub,
         approvedAt: new Date(),
@@ -99,11 +113,13 @@ export async function POST(request: Request) {
             `You have a new order, ${poNumber}:`,
             ...items.map((i) => {
               const p = byId.get(i.productId)!;
-              return `- ${p.name}: ${i.quantity} ${p.unitOfMeasure}`;
+              const boxes = i.boxSize ? ` (${i.quantity / i.boxSize} boxes of ${i.boxSize})` : "";
+              return `- ${p.name}: ${i.quantity} ${p.unitOfMeasure}${boxes}`;
             }),
+            ...(deadline ? ["", `Needed by: ${deadline}`] : []),
             ...(notes ? ["", `Note: ${notes}`] : []),
             "",
-            `Sign in to update the dispatch: ${new URL("/vendor", request.url)}`,
+            "Open the INVENTRIX phone app to update the dispatch.",
           ].join("\n"),
         })
       : false;

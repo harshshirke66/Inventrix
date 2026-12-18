@@ -19,12 +19,14 @@ export async function GET(request: Request) {
         notes: true,
         createdAt: true,
         expectedAt: true,
+        deadlineAt: true,
         vendorNote: true,
         items: {
           select: {
             id: true,
             quantity: true,
             dispatchedQty: true,
+            boxSize: true,
             product: { select: { sku: true, name: true, unitOfMeasure: true } },
           },
         },

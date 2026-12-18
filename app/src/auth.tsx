@@ -45,8 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadUser = useCallback(async () => {
     const result = await api<{ user: User }>("/api/auth/me");
+    // A session saved before admins were limited to the website, or a role changed since.
+    if (!SIGN_IN_AS.some((o) => (o.roles as readonly string[]).includes(result.user.role))) {
+      await signOut();
+      return;
+    }
     setUser(result.user);
-  }, []);
+  }, [signOut]);
 
   const restore = useCallback(async () => {
     setLoading(true);
@@ -79,7 +84,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { role } = result.user;
     if (!roles.includes(role)) {
       const correct = SIGN_IN_AS.find((o) => (o.roles as readonly string[]).includes(role));
-      throw new Error(`This is a ${correct?.label ?? "different"} account. Select that above.`);
+      throw new Error(
+        correct
+          ? `This is a ${correct.label} account. Select that above.`
+          : "Admin accounts sign in on the website, not in the app."
+      );
     }
     setToken(result.token);
     await SecureStore.setItemAsync(TOKEN_KEY, result.token);

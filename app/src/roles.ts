@@ -9,9 +9,8 @@ export const ROLE_LABELS: Record<string, string> = {
   VENDOR: "Vendor",
 };
 
-/** The choices on the sign-in screen, and which account roles each one covers. */
+/** The choices on the sign-in screen, and which account roles each one covers. Admins use the website. */
 export const SIGN_IN_AS = [
-  { value: "admin", label: "Admin", roles: ["ADMIN"] },
   {
     value: "manager",
     label: "Manager",

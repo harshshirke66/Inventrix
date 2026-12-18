@@ -4,6 +4,8 @@ export interface Invite {
   name: string;
   email: string;
   password: string;
+  /** A vendor, who has no website to sign in to. */
+  appOnly?: boolean;
 }
 
 /** A Gmail address and app password are enough; SMTP_HOST is for other providers. */
@@ -13,7 +15,7 @@ const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Mail apps ignore stylesheets, so this is tables with inline styles. */
-function inviteHtml({ name, email, password }: Invite, loginUrl: string, reset: boolean) {
+function inviteHtml({ name, email, password, appOnly }: Invite, loginUrl: string, reset: boolean) {
   const logo = new URL("/logo.png", loginUrl).toString();
   const title = reset ? "Your password was reset" : "Welcome to INVENTRIX";
   const intro = reset
@@ -45,12 +47,16 @@ function inviteHtml({ name, email, password }: Invite, loginUrl: string, reset: 
         <div style="font-family:Consolas,Menlo,monospace;font-size:22px;font-weight:bold;letter-spacing:2px;color:#da1b2c">${escapeHtml(password)}</div>
       </td></tr>
     </table>
-    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px auto">
+    ${
+      appOnly
+        ? `<p style="margin:20px 0 0">Open the <strong>INVENTRIX phone app</strong>, choose <strong>Vendor</strong> and sign in. You will be asked to set your own password the first time.</p>`
+        : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px auto">
       <tr><td style="background:#da1b2c;border-radius:10px">
         <a href="${escapeHtml(loginUrl)}" style="display:inline-block;padding:13px 32px;font-weight:bold;color:#ffffff;text-decoration:none">Sign in to INVENTRIX</a>
       </td></tr>
     </table>
-    <p style="margin:0;font-size:13px;color:#667085">You can also sign in on the INVENTRIX phone app. You will be asked to set your own password the first time.</p>
+    <p style="margin:0;font-size:13px;color:#667085">You can also sign in on the INVENTRIX phone app. You will be asked to set your own password the first time.</p>`
+    }
   </td></tr>
   <tr><td style="border-top:1px solid #e4e8ef;padding:16px 32px;font-size:12px;color:#667085;text-align:center">
     Do not share this password. If you were not expecting this email, you can ignore it.
@@ -78,7 +84,9 @@ export function buildInviteMail(invite: Invite, loginUrl: string, reset = false)
       `Email: ${email}`,
       `Temporary password: ${password}`,
       "",
-      `Sign in on the INVENTRIX phone app, or at ${loginUrl}`,
+      invite.appOnly
+        ? "Open the INVENTRIX phone app, choose Vendor and sign in."
+        : `Sign in on the INVENTRIX phone app, or at ${loginUrl}`,
       "You will be asked to set your own password the first time.",
     ].join("\n"),
   };

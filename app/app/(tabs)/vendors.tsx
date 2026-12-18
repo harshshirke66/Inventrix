@@ -1,31 +1,46 @@
 import { useState } from "react";
-import { RefreshControl, Text, View } from "react-native";
+import { Alert, RefreshControl, Text, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../src/api";
 import { useProducts } from "../../src/data";
+import { amount, daysFromNow, daysLate, shortDate } from "../../src/orders";
 import { colors } from "../../src/theme";
 import { Button, Card, Chips, Field, FormScroll, Message, styles } from "../../src/ui";
 
 interface Vendor {
   id: string;
   name: string;
+  contactName: string | null;
   email: string | null;
+  phone: string | null;
   userId: string | null;
+}
+
+interface FollowUp {
+  id: string;
+  status: string;
+  automatic: boolean;
+  summary: string | null;
+  transcript: Array<{ who: "agent" | "vendor"; text: string }> | null;
+  createdAt: string;
 }
 
 interface Order {
   id: string;
   poNumber: string;
   status: string;
+  deadlineAt: string | null;
   expectedAt: string | null;
   vendorNote: string | null;
-  supplier: { name: string };
+  supplier: { name: string; userId: string | null };
   items: Array<{
     id: string;
     quantity: number;
     dispatchedQty: number;
+    boxSize: number | null;
     product: { name: string; unitOfMeasure: string };
   }>;
+  followups: FollowUp[];
 }
 
 type Tab = "orders" | "new" | "vendors";
@@ -37,13 +52,15 @@ export default function Vendors() {
   const orders = useQuery({
     queryKey: ["vendor-orders"],
     queryFn: () => api<{ orders: Order[] }>("/api/vendor-orders").then((r) => r.orders),
-    refetchInterval: 30_000,
+    // Vendors and calls change these while the screen is open.
+    refetchInterval: 10_000,
   });
   const vendors = useQuery({
     queryKey: ["vendors"],
     queryFn: () => api<{ suppliers: Vendor[] }>("/api/suppliers").then((r) => r.suppliers),
   });
   const error = orders.error ?? vendors.error;
+  const late = orders.data?.filter((o) => daysLate(o) > 0).length ?? 0;
 
   return (
     <FormScroll
@@ -51,7 +68,7 @@ export default function Vendors() {
       contentContainerStyle={styles.content}
       refreshControl={
         <RefreshControl
-          refreshing={orders.isRefetching}
+          refreshing={orders.isRefetching && !orders.data}
           onRefresh={() => {
             void orders.refetch();
             void vendors.refetch();
@@ -66,7 +83,7 @@ export default function Vendors() {
           setTab(next);
         }}
         options={[
-          { value: "orders", label: "Orders" },
+          { value: "orders", label: late ? `Orders · ${late} late` : "Orders" },
           { value: "new", label: "New order" },
           { value: "vendors", label: "Vendors" },
         ]}
@@ -101,19 +118,28 @@ export default function Vendors() {
 }
 
 function OrderCard({ order }: { order: Order }) {
+  const [open, setOpen] = useState("");
   const ordered = order.items.reduce((sum, i) => sum + i.quantity, 0);
   const dispatched = order.items.reduce((sum, i) => sum + i.dispatchedQty, 0);
-  const [label, color] =
-    order.status === "RECEIVED"
-      ? ["Received", colors.green]
+  const received = order.status === "RECEIVED";
+  const late = daysLate(order);
+  const [label, color] = received
+    ? ["Received", colors.green]
+    : late
+      ? [`${late} day(s) late`, colors.red]
       : dispatched === 0
-        ? ["Not dispatched", colors.red]
+        ? ["Not dispatched", colors.amber]
         : dispatched < ordered
           ? ["Partly dispatched", colors.amber]
           : ["Fully dispatched", colors.green];
 
+  const call = useMutation({
+    mutationFn: () => api(`/api/vendor-orders/${order.id}/call`, { method: "POST" }),
+  });
+  const ringing = order.followups[0]?.status === "RINGING";
+
   return (
-    <Card>
+    <Card style={late ? { borderColor: colors.red, borderWidth: 2 } : undefined}>
       <View style={[styles.row, { justifyContent: "space-between" }]}>
         <Text style={[styles.heading, { flexShrink: 1 }]}>{order.supplier.name}</Text>
         <Text style={{ color, fontWeight: "700", fontSize: 12 }}>{label}</Text>
@@ -121,18 +147,67 @@ function OrderCard({ order }: { order: Order }) {
       <Text style={styles.muted}>{order.poNumber}</Text>
       {order.items.map((i) => (
         <Text key={i.id} style={styles.text}>
-          {i.product.name}: {i.dispatchedQty} of {i.quantity} {i.product.unitOfMeasure}
+          {i.product.name}: {i.dispatchedQty} of{" "}
+          {amount(i.quantity, i.product.unitOfMeasure, i.boxSize)}
         </Text>
       ))}
       <Text style={styles.muted}>
-        {order.expectedAt
-          ? `Expected ${new Date(order.expectedAt).toLocaleDateString()}`
-          : "No arrival date yet"}
-        {order.vendorNote ? ` · ${order.vendorNote}` : ""}
+        {order.deadlineAt ? `Needed ${shortDate(order.deadlineAt)} · ` : ""}
+        {order.expectedAt ? `Vendor says ${shortDate(order.expectedAt)}` : "No arrival date yet"}
       </Text>
+      {order.vendorNote && <Text style={styles.muted}>Note: {order.vendorNote}</Text>}
+
+      {!received && (
+        <>
+          <Button
+            title={ringing ? "Ringing the vendor..." : late ? "Follow-up call (late)" : "Follow-up call"}
+            icon="call-outline"
+            outline={!late}
+            busy={call.isPending}
+            disabled={ringing || !order.supplier.userId}
+            onPress={() => call.mutate()}
+          />
+          {!order.supplier.userId && <Text style={styles.muted}>Invite this vendor to call them.</Text>}
+          {call.error && <Message text={call.error.message} error />}
+        </>
+      )}
+
+      {order.followups.map((f) => (
+        <View key={f.id} style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 10, gap: 6 }}>
+          <Text style={[styles.text, { fontWeight: "700" }]}>
+            {f.automatic ? "Automatic call" : "Call"} · {new Date(f.createdAt).toLocaleString()} ·{" "}
+            {{ RINGING: "Ringing", IN_PROGRESS: "Talking now", DONE: "Done", MISSED: "Missed" }[f.status]}
+          </Text>
+          {f.summary && <Text style={styles.text}>{f.summary}</Text>}
+          {Boolean(f.transcript?.length) && (
+            <Button
+              title={open === f.id ? "Hide conversation" : "Read conversation"}
+              outline
+              onPress={() => setOpen(open === f.id ? "" : f.id)}
+            />
+          )}
+          {open === f.id &&
+            f.transcript?.map((t, index) => (
+              <Text key={index} style={styles.text}>
+                <Text style={{ fontWeight: "700" }}>{t.who === "agent" ? "AI: " : "Vendor: "}</Text>
+                {t.text}
+              </Text>
+            ))}
+        </View>
+      ))}
     </Card>
   );
 }
+
+/** What is being typed for one product on a new order. */
+interface Line {
+  boxed: boolean;
+  count: string;
+  perBox: string;
+}
+
+const isCount = (value: string) => /^[1-9]\d*$/.test(value);
+const unitsOf = (line: Line) => Number(line.count) * (line.boxed ? Number(line.perBox) : 1);
 
 function NewOrder({
   vendors,
@@ -144,15 +219,26 @@ function NewOrder({
   const products = useProducts();
   const [supplierId, setSupplierId] = useState("");
   const [search, setSearch] = useState("");
-  /** Quantity typed for each chosen product. */
-  const [lines, setLines] = useState<Record<string, string>>({});
+  const [deadline, setDeadline] = useState("");
+  const [notes, setNotes] = useState("");
+  const [lines, setLines] = useState<Record<string, Line>>({});
 
   const chosen = products.data?.filter((p) => p.id in lines) ?? [];
   const term = search.trim().toLowerCase();
   const matches = (products.data ?? [])
     .filter((p) => !(p.id in lines) && `${p.name} ${p.sku}`.toLowerCase().includes(term))
     .slice(0, 8);
-  const ready = Boolean(supplierId) && chosen.length > 0 && chosen.every((p) => /^[1-9]\d*$/.test(lines[p.id]!));
+  const badDate = deadline !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(deadline);
+  const ready =
+    Boolean(supplierId) &&
+    !badDate &&
+    chosen.length > 0 &&
+    chosen.every((p) => {
+      const line = lines[p.id]!;
+      return isCount(line.count) && (!line.boxed || isCount(line.perBox));
+    });
+  const change = (id: string, patch: Partial<Line>) =>
+    setLines((all) => ({ ...all, [id]: { ...all[id]!, ...patch } }));
 
   const place = useMutation({
     mutationFn: () =>
@@ -160,7 +246,16 @@ function NewOrder({
         method: "POST",
         body: {
           supplierId,
-          items: chosen.map((p) => ({ productId: p.id, quantity: Number(lines[p.id]) })),
+          notes,
+          ...(deadline ? { deadline } : {}),
+          items: chosen.map((p) => {
+            const line = lines[p.id]!;
+            return {
+              productId: p.id,
+              quantity: unitsOf(line),
+              ...(line.boxed ? { boxSize: Number(line.perBox) } : {}),
+            };
+          }),
         },
       }),
     onSuccess: (r) =>
@@ -170,50 +265,99 @@ function NewOrder({
   if (!vendors.length) return <Message text="Add a vendor first, under Vendors." error />;
 
   return (
-    <Card>
-      <Text style={styles.label}>Vendor</Text>
-      <Chips
-        value={supplierId}
-        onChange={setSupplierId}
-        options={vendors.map((v) => ({ value: v.id, label: v.name }))}
-      />
-      <Field label="Find a product" value={search} onChangeText={setSearch} autoCorrect={false} />
-      <Chips
-        value=""
-        onChange={(id) => setLines((all) => ({ ...all, [id]: "" }))}
-        options={matches.map((p) => ({ value: p.id, label: `+ ${p.name}` }))}
-      />
-      {chosen.map((p) => (
-        <View key={p.id} style={[styles.row, { alignItems: "flex-end" }]}>
-          <View style={{ flex: 1 }}>
-            <Field
-              label={`${p.name} (${p.unitOfMeasure})`}
-              placeholder="Quantity"
-              keyboardType="number-pad"
-              value={lines[p.id]}
-              onChangeText={(value) => setLines((all) => ({ ...all, [p.id]: value }))}
-            />
-          </View>
-          <Button
-            title="Remove"
-            outline
-            onPress={() =>
-              setLines((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== p.id)))
-            }
-          />
-        </View>
-      ))}
-      {place.error && <Message text={place.error.message} error />}
-      <Button
-        title="Place order"
-        icon="send"
-        busy={place.isPending}
-        disabled={!ready}
-        onPress={() => place.mutate()}
-      />
-    </Card>
+    <>
+      <Card>
+        <Text style={styles.heading}>1. Vendor</Text>
+        <Chips
+          value={supplierId}
+          onChange={setSupplierId}
+          options={vendors.map((v) => ({ value: v.id, label: v.name }))}
+        />
+      </Card>
+
+      <Card>
+        <Text style={styles.heading}>2. Products</Text>
+        <Field label="Find a product" value={search} onChangeText={setSearch} autoCorrect={false} />
+        <Chips
+          value=""
+          onChange={(id) =>
+            setLines((all) => ({ ...all, [id]: { boxed: false, count: "", perBox: "" } }))
+          }
+          options={matches.map((p) => ({ value: p.id, label: `+ ${p.name}` }))}
+        />
+        {chosen.map((p) => {
+          const line = lines[p.id]!;
+          return (
+            <View key={p.id} style={{ gap: 8, borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }}>
+              <Text style={[styles.text, { fontWeight: "700" }]}>{p.name}</Text>
+              <Chips
+                value={line.boxed ? "boxes" : "units"}
+                onChange={(v) => change(p.id, { boxed: v === "boxes" })}
+                options={[
+                  { value: "units", label: `In ${p.unitOfMeasure}` },
+                  { value: "boxes", label: "In boxes" },
+                ]}
+              />
+              <Field
+                label={line.boxed ? "Number of boxes" : `Quantity (${p.unitOfMeasure})`}
+                keyboardType="number-pad"
+                value={line.count}
+                onChangeText={(count) => change(p.id, { count })}
+              />
+              {line.boxed && (
+                <Field
+                  label={`${p.unitOfMeasure} in one box`}
+                  keyboardType="number-pad"
+                  value={line.perBox}
+                  onChangeText={(perBox) => change(p.id, { perBox })}
+                />
+              )}
+              {line.boxed && isCount(line.count) && isCount(line.perBox) && (
+                <Text style={styles.muted}>
+                  Total {unitsOf(line)} {p.unitOfMeasure}
+                </Text>
+              )}
+              <Button
+                title="Remove"
+                outline
+                onPress={() =>
+                  setLines((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== p.id)))
+                }
+              />
+            </View>
+          );
+        })}
+      </Card>
+
+      <Card>
+        <Text style={styles.heading}>3. Deliver by</Text>
+        <Chips
+          value={deadline}
+          onChange={setDeadline}
+          options={[
+            { value: daysFromNow(1), label: "Tomorrow" },
+            { value: daysFromNow(3), label: "3 days" },
+            { value: daysFromNow(7), label: "1 week" },
+            { value: daysFromNow(15), label: "15 days" },
+          ]}
+        />
+        <Field label="Or type a date (YYYY-MM-DD)" value={deadline} onChangeText={setDeadline} autoCorrect={false} />
+        {badDate && <Message text="Write the date as YYYY-MM-DD." error />}
+        <Field label="Message to the vendor (optional)" value={notes} onChangeText={setNotes} maxLength={500} />
+        {place.error && <Message text={place.error.message} error />}
+        <Button
+          title="Place order"
+          icon="send"
+          busy={place.isPending}
+          disabled={!ready}
+          onPress={() => place.mutate()}
+        />
+      </Card>
+    </>
   );
 }
+
+const emptyVendor = { name: "", contactName: "", email: "", phone: "" };
 
 function VendorList({
   vendors,
@@ -222,14 +366,20 @@ function VendorList({
   vendors: Vendor[];
   onMessage: (message: string) => void;
 }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const add = useMutation({
-    mutationFn: () => api("/api/suppliers", { method: "POST", body: { name, email } }),
+  /** The vendor being edited, "new" while adding one, or empty. */
+  const [editing, setEditing] = useState("");
+  const [form, setForm] = useState(emptyVendor);
+  const set = (key: keyof typeof emptyVendor) => (value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  const save = useMutation({
+    mutationFn: () =>
+      editing === "new"
+        ? api("/api/suppliers", { method: "POST", body: form })
+        : api(`/api/suppliers/${editing}`, { method: "PATCH", body: form }),
     onSuccess: () => {
-      onMessage(`${name} added. Now send them an invite.`);
-      setName("");
-      setEmail("");
+      onMessage(editing === "new" ? `${form.name} added. Now send them an invite.` : "Saved.");
+      setEditing("");
     },
   });
   const invite = useMutation({
@@ -245,45 +395,103 @@ function VendorList({
           : `Email not sent. Temporary password for ${r.email}: ${r.temporaryPassword}`
       ),
   });
-  const error = add.error ?? invite.error;
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`/api/suppliers/${id}`, { method: "DELETE" }),
+    onSuccess: () => onMessage("Vendor deleted."),
+  });
+  const error = invite.error ?? remove.error;
+
+  const edit = (id: string, values: typeof emptyVendor) => {
+    save.reset();
+    setForm(values);
+    setEditing(id);
+  };
+
+  const fields = (
+    <>
+      <Field label="Company name" value={form.name} onChangeText={set("name")} />
+      <Field label="Contact person" value={form.contactName} onChangeText={set("contactName")} />
+      <Field
+        label="Email (they sign in with it)"
+        value={form.email}
+        onChangeText={set("email")}
+        autoCapitalize="none"
+        keyboardType="email-address"
+      />
+      <Field label="Phone" value={form.phone} onChangeText={set("phone")} keyboardType="phone-pad" />
+      {save.error && <Message text={save.error.message} error />}
+      <Button
+        title="Save"
+        busy={save.isPending}
+        disabled={form.name.trim().length < 2 || !form.email.includes("@")}
+        onPress={() => save.mutate()}
+      />
+      <Button title="Cancel" outline onPress={() => setEditing("")} />
+    </>
+  );
 
   return (
     <>
+      {editing === "new" ? (
+        <Card>
+          <Text style={styles.heading}>New vendor</Text>
+          {fields}
+        </Card>
+      ) : (
+        <Button title="Add vendor" icon="add" onPress={() => edit("new", emptyVendor)} />
+      )}
       {error && <Message text={error.message} error />}
       {vendors.map((v) => (
         <Card key={v.id}>
           <Text style={styles.heading}>{v.name}</Text>
           <Text style={styles.muted}>
-            {v.email ?? "No email"} · {v.userId ? "Invited" : "Not invited"}
+            {[v.contactName, v.email, v.phone].filter(Boolean).join(" · ") || "No contact details"}
           </Text>
-          {v.email && (
-            <Button
-              title={v.userId ? "Resend password" : "Send invite"}
-              icon="mail-outline"
-              outline
-              busy={invite.isPending && invite.variables === v.id}
-              onPress={() => invite.mutate(v.id)}
-            />
+          <Text style={{ color: v.userId ? colors.green : colors.amber, fontWeight: "700", fontSize: 12 }}>
+            {v.userId ? "Invited" : "Not invited"}
+          </Text>
+          {editing === v.id ? (
+            fields
+          ) : (
+            <>
+              {v.email && (
+                <Button
+                  title={v.userId ? "Resend password" : "Send invite"}
+                  icon="mail-outline"
+                  outline
+                  busy={invite.isPending && invite.variables === v.id}
+                  onPress={() => invite.mutate(v.id)}
+                />
+              )}
+              <Button
+                title="Edit details"
+                icon="create-outline"
+                outline
+                onPress={() =>
+                  edit(v.id, {
+                    name: v.name,
+                    contactName: v.contactName ?? "",
+                    email: v.email ?? "",
+                    phone: v.phone ?? "",
+                  })
+                }
+              />
+              <Button
+                title="Delete"
+                icon="trash-outline"
+                outline
+                busy={remove.isPending && remove.variables === v.id}
+                onPress={() =>
+                  Alert.alert(`Delete ${v.name}?`, "Their sign-in stops working.", [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Delete", style: "destructive", onPress: () => remove.mutate(v.id) },
+                  ])
+                }
+              />
+            </>
           )}
         </Card>
       ))}
-      <Card>
-        <Text style={styles.heading}>Add vendor</Text>
-        <Field label="Company name" value={name} onChangeText={setName} />
-        <Field
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-        />
-        <Button
-          title="Add vendor"
-          busy={add.isPending}
-          disabled={name.trim().length < 2 || !email.includes("@")}
-          onPress={() => add.mutate()}
-        />
-      </Card>
     </>
   );
 }

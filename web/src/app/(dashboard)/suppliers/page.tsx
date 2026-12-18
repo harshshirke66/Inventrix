@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, Send, ShoppingCart, Trash2, Truck, X } from "lucide-react";
+import { Phone, Plus, Send, ShoppingCart, Trash2, Truck, X } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
-import { dispatchProgress } from "@/lib/order-progress";
+import { daysLate, dispatchProgress } from "@/lib/order-progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -42,13 +42,23 @@ interface Order {
   status: string;
   createdAt: string;
   expectedAt: string | null;
+  deadlineAt: string | null;
   vendorNote: string | null;
+  followups: Array<{
+    id: string;
+    status: string;
+    automatic: boolean;
+    summary: string | null;
+    transcript: Array<{ who: "agent" | "vendor"; text: string }> | null;
+    createdAt: string;
+  }>;
   vendorUpdatedAt: string | null;
   supplier: { name: string };
   items: Array<{
     id: string;
     quantity: number;
     dispatchedQty: number;
+    boxSize: number | null;
     product: { name: string; unitOfMeasure: string };
   }>;
 }
@@ -283,6 +293,10 @@ export default function VendorsPage() {
 function OrderRow({ order }: { order: Order }) {
   const progress = dispatchProgress(order.items);
   const received = order.status === "RECEIVED";
+  const late = daysLate(order);
+  const call = useMutation({
+    mutationFn: () => apiFetch(`/api/vendor-orders/${order.id}/call`, { method: "POST" }),
+  });
   return (
     <Card>
       <CardContent className="space-y-2 pt-4 text-sm">
@@ -292,18 +306,25 @@ function OrderRow({ order }: { order: Order }) {
             <span className="font-mono text-xs text-slate-500">{order.poNumber}</span>
           </p>
           <Badge
-            variant={received || progress.dispatched === progress.ordered ? "success" : "warning"}
+            variant={
+              late
+                ? "destructive"
+                : received || progress.dispatched === progress.ordered
+                  ? "success"
+                  : "warning"
+            }
           >
-            {received ? "Received" : progress.label}
+            {received ? "Received" : late ? `${late} day(s) late` : progress.label}
           </Badge>
         </div>
         {order.items.map((i) => (
           <p key={i.id} className="text-xs text-slate-600">
-            {i.product.name}: <b>{i.dispatchedQty}</b> of {i.quantity} {i.product.unitOfMeasure}{" "}
-            dispatched
+            {i.product.name}: <b>{i.dispatchedQty}</b> of {i.quantity} {i.product.unitOfMeasure}
+            {i.boxSize ? ` (${i.quantity / i.boxSize} boxes of ${i.boxSize})` : ""} dispatched
           </p>
         ))}
         <p className="text-xs text-slate-500">
+          {order.deadlineAt && `Needed by ${new Date(order.deadlineAt).toLocaleDateString()} · `}
           {order.expectedAt
             ? `Expected ${new Date(order.expectedAt).toLocaleDateString()}`
             : "No arrival date yet"}
@@ -311,6 +332,39 @@ function OrderRow({ order }: { order: Order }) {
           {order.vendorUpdatedAt &&
             ` · updated ${new Date(order.vendorUpdatedAt).toLocaleString()}`}
         </p>
+        {!received && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant={late ? "primary" : "outline"}
+              disabled={call.isPending || order.followups[0]?.status === "RINGING"}
+              onClick={() => call.mutate()}
+            >
+              <Phone className="h-3.5 w-3.5" />
+              {order.followups[0]?.status === "RINGING" ? "Ringing the vendor..." : "Follow-up call"}
+            </Button>
+            <span className="text-xs text-slate-500">Rings in the vendor&apos;s phone app.</span>
+          </div>
+        )}
+        {order.followups.map((f) => (
+          <div key={f.id} className="space-y-1 border-t pt-2 text-xs">
+            <p className="font-medium text-slate-700">
+              {f.automatic ? "Automatic call" : "Call"} · {new Date(f.createdAt).toLocaleString()} ·{" "}
+              {f.status.replace("_", " ").toLowerCase()}
+            </p>
+            {f.summary && <p className="text-slate-700">{f.summary}</p>}
+            {Boolean(f.transcript?.length) && (
+              <details>
+                <summary className="cursor-pointer text-slate-500">Read conversation</summary>
+                {f.transcript?.map((t, index) => (
+                  <p key={index} className="pt-1 text-slate-600">
+                    <b>{t.who === "agent" ? "AI" : "Vendor"}:</b> {t.text}
+                  </p>
+                ))}
+              </details>
+            )}
+          </div>
+        ))}
       </CardContent>
     </Card>
   );

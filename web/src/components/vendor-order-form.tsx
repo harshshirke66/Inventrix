@@ -8,7 +8,7 @@ import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const emptyLine = { productId: "", quantity: "", unitPrice: "" };
+const emptyLine = { productId: "", quantity: "", unitPrice: "", perBox: "" };
 
 /** An order to one vendor, for one product or several. */
 export function VendorOrderForm({
@@ -22,6 +22,7 @@ export function VendorOrderForm({
 }) {
   const [lines, setLines] = useState([emptyLine]);
   const [notes, setNotes] = useState("");
+  const [deadline, setDeadline] = useState("");
   const filled = lines.filter((l) => l.productId && Number(l.quantity) > 0);
 
   const place = useMutation({
@@ -31,10 +32,13 @@ export function VendorOrderForm({
         body: JSON.stringify({
           supplierId: vendor.id,
           notes,
+          ...(deadline ? { deadline } : {}),
+          // With a box size, the quantity typed is a number of boxes. Prices are per unit.
           items: filled.map((l) => ({
             productId: l.productId,
-            quantity: Number(l.quantity),
+            quantity: Number(l.quantity) * Number(l.perBox || 1),
             unitPrice: Number(l.unitPrice || 0),
+            ...(Number(l.perBox) > 0 ? { boxSize: Number(l.perBox) } : {}),
           })),
         }),
       }),
@@ -78,10 +82,23 @@ export function VendorOrderForm({
             type="number"
             min={1}
             aria-label="Quantity"
-            placeholder={`Quantity ${products.find((p) => p.id === line.productId)?.unitOfMeasure ?? ""}`}
+            placeholder={
+              line.perBox
+                ? "Boxes"
+                : `Quantity ${products.find((p) => p.id === line.productId)?.unitOfMeasure ?? ""}`
+            }
             className="w-32"
             value={line.quantity}
             onChange={(e) => change(index, { quantity: e.target.value })}
+          />
+          <Input
+            type="number"
+            min={1}
+            aria-label="Units in one box"
+            placeholder="Per box (optional)"
+            className="w-36"
+            value={line.perBox}
+            onChange={(e) => change(index, { perBox: e.target.value })}
           />
           <Input
             type="number"
@@ -107,6 +124,10 @@ export function VendorOrderForm({
         <Plus className="h-3.5 w-3.5" />
         Add another product
       </Button>
+      <label className="block text-xs text-slate-600">
+        Deliver by
+        <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+      </label>
       <Input
         placeholder="Message to the vendor (optional)"
         value={notes}

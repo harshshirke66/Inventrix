@@ -1,13 +1,21 @@
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/session";
-import { VendorOrders } from "@/components/vendor-orders";
+import { Logo } from "@/components/logo";
 
-/** The vendor's own page: none of the warehouse screens, only the orders placed with them. */
+/** Vendors work in the phone app. This only tells one who signed in on the website. */
 export default async function VendorPage() {
   const session = await getCurrentSession();
   if (!session) redirect("/login");
-  if (session.mustChangePassword) redirect("/change-password");
   if (session.role !== "VENDOR") redirect("/");
 
-  return <VendorOrders name={session.name} />;
+  return (
+    <main className="mx-auto max-w-md space-y-4 p-8 text-center">
+      <Logo className="mx-auto h-12" />
+      <h1 className="text-xl font-semibold text-slate-900">Use the INVENTRIX app</h1>
+      <p className="text-sm text-slate-600">
+        Hello {session.name}. Vendor accounts work only in the phone app: open it, choose Vendor and
+        sign in with the same email.
+      </p>
+    </main>
+  );
 }

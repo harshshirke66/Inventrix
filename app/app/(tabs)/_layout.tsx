@@ -2,6 +2,7 @@ import { Image } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { isOpen, useMissingCases } from "../../src/data";
+import { IncomingCall } from "../../src/incoming-call";
 import { useAccess } from "../../src/roles";
 import { colors } from "../../src/theme";
 import type { IconName } from "../../src/ui";
@@ -15,6 +16,8 @@ export default function TabsLayout() {
   const { vendor, warehouse, scan, buying } = useAccess();
   const open = useMissingCases(warehouse).data?.filter(isOpen).length;
   return (
+    <>
+    {vendor && <IncomingCall />}
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: colors.red,
@@ -52,5 +55,6 @@ export default function TabsLayout() {
       </Tabs.Protected>
       <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: icon("person") }} />
     </Tabs>
+    </>
   );
 }
