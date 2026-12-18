@@ -35,6 +35,9 @@ import {
 
 type Step = 1 | 2 | 3 | 4;
 
+/** Wizard progress kept per tab so a page reload does not restart at step 1. No passwords. */
+const DRAFT_KEY = "inventrix-onboarding-draft";
+
 const STEP_META: Array<{ step: Step; title: string; subtitle: string }> = [
   { step: 1, title: "Create Account", subtitle: "Basic administrator credentials" },
   { step: 2, title: "Warehouse Size", subtitle: "Facility dimensions & identity" },
@@ -76,6 +79,82 @@ export default function RegisterWizardPage() {
   const [mode, setMode] = useState<"MANUAL" | "MAP">("MANUAL");
   const [layout, setLayout] = useState<WarehouseLayout>({ aspect: 1.5, elements: [] });
   const useMap = mode === "MAP";
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem(DRAFT_KEY);
+    if (!saved) return;
+    const draft = JSON.parse(saved);
+    // Resume only for the account that started this draft and is still signed in.
+    apiFetch<{ user: { email: string } }>("/api/auth/me")
+      .then(({ user }) => {
+        if (user.email !== draft.email) return;
+        setEmail(draft.email);
+        setWarehouseName(draft.warehouseName);
+        setWarehouseCode(draft.warehouseCode);
+        setAddress(draft.address);
+        setSizeTier(draft.sizeTier);
+        setAreaSqFt(draft.areaSqFt);
+        setRackCount(draft.rackCount);
+        setShelvesPerRack(draft.shelvesPerRack);
+        setBinsPerShelf(draft.binsPerShelf);
+        setDefaultBinCapacity(draft.defaultBinCapacity);
+        setHasColdStorage(draft.hasColdStorage);
+        setFridgeCount(draft.fridgeCount);
+        setFridgeCapacity(draft.fridgeCapacity);
+        setHasHazmatZone(draft.hasHazmatZone);
+        setHasHighValueZone(draft.hasHighValueZone);
+        setMode(draft.mode);
+        setLayout(draft.layout);
+        setStep(draft.step);
+      })
+      .catch(() => sessionStorage.removeItem(DRAFT_KEY));
+  }, []);
+
+  useEffect(() => {
+    if (step === 1) return;
+    sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        step,
+        email: email.trim().toLowerCase(),
+        warehouseName,
+        warehouseCode,
+        address,
+        sizeTier,
+        areaSqFt,
+        rackCount,
+        shelvesPerRack,
+        binsPerShelf,
+        defaultBinCapacity,
+        hasColdStorage,
+        fridgeCount,
+        fridgeCapacity,
+        hasHazmatZone,
+        hasHighValueZone,
+        mode,
+        layout,
+      })
+    );
+  }, [
+    step,
+    email,
+    warehouseName,
+    warehouseCode,
+    address,
+    sizeTier,
+    areaSqFt,
+    rackCount,
+    shelvesPerRack,
+    binsPerShelf,
+    defaultBinCapacity,
+    hasColdStorage,
+    fridgeCount,
+    fridgeCapacity,
+    hasHazmatZone,
+    hasHighValueZone,
+    mode,
+    layout,
+  ]);
 
   useEffect(() => {
     apiFetch<{ needsBootstrap: boolean }>("/api/auth/bootstrap-status")
@@ -185,6 +264,7 @@ export default function RegisterWizardPage() {
               }),
         }),
       });
+      sessionStorage.removeItem(DRAFT_KEY);
       router.push("/warehouses");
       router.refresh();
     } catch (err) {

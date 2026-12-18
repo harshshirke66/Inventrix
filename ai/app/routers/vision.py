@@ -34,6 +34,8 @@ Return ONLY JSON:
 
 Rules:
 - Coordinates are percentages of the floor: x and w of its width, y and h of its depth.
+- The floor is the area inside the outer walls. Measure "aspect" and all coordinates from that
+  outline, ignoring titles, legends, margins and vehicles outside the building.
 - One element per physical rack or fridge. Keep aisles as empty space between elements.
 - "rack" is ordinary shelving, "cold" is a fridge/freezer/cold room, "hazmat" is hazardous storage,
   "high_value" is caged or locked storage.
