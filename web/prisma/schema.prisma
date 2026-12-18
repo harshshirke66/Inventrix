@@ -131,6 +131,7 @@ model Warehouse {
   code                  String                 @unique
   name                  String
   address               String?
+  layout                Json?
   isActive              Boolean                @default(true) @map("is_active")
   createdAt             DateTime               @default(now()) @map("created_at")
   updatedAt             DateTime               @updatedAt @map("updated_at")

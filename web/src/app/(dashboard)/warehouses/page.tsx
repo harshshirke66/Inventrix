@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, EmptyState } from "@/components/ui/page-header";
+import { FloorPlan, FloorPlanLegend } from "@/components/floor-plan";
+import type { WarehouseLayout } from "@/lib/warehouse-layout";
 
 interface WarehouseSummary {
   id: string;
@@ -66,10 +68,24 @@ export default function WarehousesPage() {
     queryKey: ["warehouse-locations", activeWarehouseId],
     enabled: Boolean(activeWarehouseId),
     queryFn: () =>
-      apiFetch<{ locations: LocationDetail[] }>(
+      apiFetch<{ warehouse: { layout: WarehouseLayout | null }; locations: LocationDetail[] }>(
         `/api/warehouses/${activeWarehouseId}/locations`
       ),
   });
+
+  const layout = detailData?.warehouse.layout;
+  const rackTotals: Record<string, { occupied: number; capacity: number }> = {};
+  for (const loc of detailData?.locations ?? []) {
+    const total = (rackTotals[loc.rack] ??= { occupied: 0, capacity: 0 });
+    total.occupied += loc.occupied;
+    total.capacity += loc.capacity;
+  }
+  const rackOccupancy = Object.fromEntries(
+    Object.entries(rackTotals).map(([rack, t]) => [
+      rack,
+      t.capacity > 0 ? Math.min(100, Math.round((t.occupied / t.capacity) * 100)) : 0,
+    ])
+  );
 
   const createWarehouse = useMutation({
     mutationFn: () =>
@@ -228,6 +244,22 @@ export default function WarehousesPage() {
             </Card>
           ))}
         </div>
+      )}
+
+      {layout && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Grid className="h-4 w-4 text-primary" />
+              2D Floor Map ({activeWarehouse?.code})
+            </CardTitle>
+            <CardDescription>Rack positions with current fill level</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <FloorPlan layout={layout} occupancy={rackOccupancy} />
+            <FloorPlanLegend layout={layout} />
+          </CardContent>
+        </Card>
       )}
 
       {activeWarehouseId && (

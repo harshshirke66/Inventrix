@@ -24,6 +24,14 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { LayoutBuilder } from "@/components/layout-builder";
+import { FloorPlan } from "@/components/floor-plan";
+import {
+  countLayoutBins,
+  isStorage,
+  layoutProblem,
+  type WarehouseLayout,
+} from "@/lib/warehouse-layout";
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -65,6 +73,9 @@ export default function RegisterWizardPage() {
   const [fridgeCapacity, setFridgeCapacity] = useState("50");
   const [hasHazmatZone, setHasHazmatZone] = useState(false);
   const [hasHighValueZone, setHasHighValueZone] = useState(false);
+  const [mode, setMode] = useState<"MANUAL" | "MAP">("MANUAL");
+  const [layout, setLayout] = useState<WarehouseLayout>({ aspect: 1.5, elements: [] });
+  const useMap = mode === "MAP";
 
   useEffect(() => {
     apiFetch<{ needsBootstrap: boolean }>("/api/auth/bootstrap-status")
@@ -135,7 +146,13 @@ export default function RegisterWizardPage() {
   function handleStep3Submit(e: React.FormEvent) {
     e.preventDefault();
     setServerError(null);
-    if (Number(rackCount) < 1 || Number(shelvesPerRack) < 1 || Number(binsPerShelf) < 1) {
+    if (useMap) {
+      const problem = layoutProblem(layout);
+      if (problem) {
+        setServerError(problem);
+        return;
+      }
+    } else if (Number(rackCount) < 1 || Number(shelvesPerRack) < 1 || Number(binsPerShelf) < 1) {
       setServerError("Racks, shelves, and bins must each be at least 1.");
       return;
     }
@@ -153,15 +170,19 @@ export default function RegisterWizardPage() {
           warehouseName: warehouseName.trim(),
           address: address.trim() || undefined,
           areaSqFt: areaSqFt ? Number(areaSqFt) : undefined,
-          rackCount: Number(rackCount),
-          shelvesPerRack: Number(shelvesPerRack),
-          binsPerShelf: Number(binsPerShelf),
           defaultBinCapacity: Number(defaultBinCapacity),
-          hasColdStorage,
-          fridgeCount: hasColdStorage ? Number(fridgeCount) : 0,
           fridgeCapacity: Number(fridgeCapacity),
-          hasHazmatZone,
-          hasHighValueZone,
+          ...(useMap
+            ? { layout }
+            : {
+                rackCount: Number(rackCount),
+                shelvesPerRack: Number(shelvesPerRack),
+                binsPerShelf: Number(binsPerShelf),
+                hasColdStorage,
+                fridgeCount: hasColdStorage ? Number(fridgeCount) : 0,
+                hasHazmatZone,
+                hasHighValueZone,
+              }),
         }),
       });
       router.push("/warehouses");
@@ -183,7 +204,9 @@ export default function RegisterWizardPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
-      <div className="w-full max-w-lg space-y-6">
+      <div
+        className={`w-full space-y-6 ${useMap && step >= 3 ? "max-w-3xl" : "max-w-lg"}`}
+      >
         <div className="flex flex-col items-center text-center">
           <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Boxes className="h-6 w-6" />
@@ -433,7 +456,62 @@ export default function RegisterWizardPage() {
 
                 {step === 3 && (
                   <form onSubmit={handleStep3Submit} className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          { id: "MANUAL", label: "Enter counts", desc: "Type racks and shelves" },
+                          { id: "MAP", label: "Photo / Blueprint", desc: "Auto-generate a 2D map" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setMode(opt.id);
+                            setServerError(null);
+                          }}
+                          aria-pressed={mode === opt.id}
+                          className={`rounded-md border p-2.5 text-left transition-colors ${
+                            mode === opt.id
+                              ? "border-primary bg-primary/5"
+                              : "border-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-slate-900">{opt.label}</div>
+                          <div className="text-[11px] text-slate-500">{opt.desc}</div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {useMap && (
+                      <>
+                        <LayoutBuilder layout={layout} onChange={setLayout} />
+                        <div className="grid grid-cols-2 gap-3">
+                          <label className="space-y-1 text-[11px] text-slate-600">
+                            Capacity per rack bin (units)
+                            <Input
+                              type="number"
+                              min={1}
+                              value={defaultBinCapacity}
+                              onChange={(e) => setDefaultBinCapacity(e.target.value)}
+                              required
+                            />
+                          </label>
+                          <label className="space-y-1 text-[11px] text-slate-600">
+                            Capacity per fridge bin
+                            <Input
+                              type="number"
+                              min={1}
+                              value={fridgeCapacity}
+                              onChange={(e) => setFridgeCapacity(e.target.value)}
+                              required
+                            />
+                          </label>
+                        </div>
+                      </>
+                    )}
+
+                    <div className={useMap ? "hidden" : "grid grid-cols-2 gap-3"}>
                       <div className="space-y-1.5">
                         <label className="text-xs font-medium text-slate-700">
                           Number of Racks
@@ -444,7 +522,7 @@ export default function RegisterWizardPage() {
                           max={50}
                           value={rackCount}
                           onChange={(e) => setRackCount(e.target.value)}
-                          required
+                          required={!useMap}
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -487,7 +565,11 @@ export default function RegisterWizardPage() {
                       </div>
                     </div>
 
-                    <div className="space-y-2.5 rounded-md border bg-slate-50/70 p-3">
+                    <div
+                      className={
+                        useMap ? "hidden" : "space-y-2.5 rounded-md border bg-slate-50/70 p-3"
+                      }
+                    >
                       <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-800">
                         <span className="flex items-center gap-2">
                           <Snowflake className="h-4 w-4 text-primary" />
@@ -528,7 +610,7 @@ export default function RegisterWizardPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className={useMap ? "hidden" : "grid grid-cols-2 gap-3"}>
                       <label className="flex cursor-pointer items-center justify-between rounded-md border p-2.5 text-xs">
                         <span>Hazmat Zone</span>
                         <input
@@ -574,38 +656,53 @@ export default function RegisterWizardPage() {
                           {warehouseName} ({warehouseCode.toUpperCase()})
                         </span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-slate-500">
-                          <Layers className="h-3.5 w-3.5" />
-                          Standard Storage Bins
-                        </span>
-                        <span className="font-semibold tabular-nums text-slate-900">
-                          {stdBinsTotal} bins ({rackCount} racks × {shelvesPerRack} shelves ×{" "}
-                          {binsPerShelf} bins)
-                        </span>
-                      </div>
-                      {hasColdStorage && (
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5 text-slate-500">
-                            <Snowflake className="h-3.5 w-3.5" />
-                            Cold Storage / Fridges
-                          </span>
-                          <span className="font-semibold tabular-nums text-slate-900">
-                            {fridgeTotal} units ({fridgeCapacity} cap each)
-                          </span>
-                        </div>
+                      {useMap ? (
+                        <>
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">From 2D map</span>
+                            <span className="font-semibold tabular-nums text-slate-900">
+                              {layout.elements.filter((e) => isStorage(e.type)).length} storage
+                              units, {countLayoutBins(layout)} bins
+                            </span>
+                          </div>
+                          <FloorPlan layout={layout} />
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5 text-slate-500">
+                              <Layers className="h-3.5 w-3.5" />
+                              Standard Storage Bins
+                            </span>
+                            <span className="font-semibold tabular-nums text-slate-900">
+                              {stdBinsTotal} bins ({rackCount} racks × {shelvesPerRack} shelves ×{" "}
+                              {binsPerShelf} bins)
+                            </span>
+                          </div>
+                          {hasColdStorage && (
+                            <div className="flex items-center justify-between">
+                              <span className="flex items-center gap-1.5 text-slate-500">
+                                <Snowflake className="h-3.5 w-3.5" />
+                                Cold Storage / Fridges
+                              </span>
+                              <span className="font-semibold tabular-nums text-slate-900">
+                                {fridgeTotal} units ({fridgeCapacity} cap each)
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Additional Zones</span>
+                            <span className="font-medium text-slate-800">
+                              {[
+                                hasHazmatZone ? "Hazmat" : null,
+                                hasHighValueZone ? "High-Value" : null,
+                              ]
+                                .filter(Boolean)
+                                .join(", ") || "None"}
+                            </span>
+                          </div>
+                        </>
                       )}
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">Additional Zones</span>
-                        <span className="font-medium text-slate-800">
-                          {[
-                            hasHazmatZone ? "Hazmat" : null,
-                            hasHighValueZone ? "High-Value" : null,
-                          ]
-                            .filter(Boolean)
-                            .join(", ") || "None"}
-                        </span>
-                      </div>
                     </div>
 
                     <div className="flex items-center justify-between pt-2">

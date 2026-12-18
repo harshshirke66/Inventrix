@@ -2,15 +2,47 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { buildOnboardingBins } from "@/lib/onboarding-service";
+import {
+  buildLayoutBins,
+  ELEMENT_TYPES,
+  layoutProblem,
+  MAX_ELEMENTS,
+  STORAGE_ZONES,
+  type StorageType,
+} from "@/lib/warehouse-layout";
+
+const percent = z.number().min(0).max(100);
+
+const layoutSchema = z.object({
+  aspect: z.number().min(0.4).max(3),
+  elements: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        type: z.enum(ELEMENT_TYPES),
+        label: z.string().trim().min(1).max(20),
+        x: percent,
+        y: percent,
+        w: percent,
+        h: percent,
+        shelves: z.number().int().min(1).max(20),
+        bins: z.number().int().min(1).max(20),
+      })
+    )
+    .min(1)
+    .max(MAX_ELEMENTS),
+});
 
 const onboardingSchema = z.object({
   warehouseCode: z.string().trim().min(2).max(20).toUpperCase(),
   warehouseName: z.string().trim().min(2).max(120),
   address: z.string().trim().max(300).optional(),
   areaSqFt: z.number().int().min(100).max(10000000).optional(),
-  rackCount: z.number().int().min(1).max(50),
-  shelvesPerRack: z.number().int().min(1).max(20),
-  binsPerShelf: z.number().int().min(1).max(20),
+  // Either a 2D layout or the three rack counts must be given.
+  layout: layoutSchema.optional(),
+  rackCount: z.number().int().min(1).max(50).optional(),
+  shelvesPerRack: z.number().int().min(1).max(20).optional(),
+  binsPerShelf: z.number().int().min(1).max(20).optional(),
   defaultBinCapacity: z.number().int().min(1).max(100000).default(100),
   hasColdStorage: z.boolean().default(false),
   fridgeCount: z.number().int().min(0).max(50).default(0),
@@ -32,7 +64,38 @@ export async function POST(request: Request) {
       return apiError(`Warehouse code ${parsed.warehouseCode} already exists`, 409);
     }
 
-    const { bins, truncated } = buildOnboardingBins(parsed);
+    const { layout, rackCount, shelvesPerRack, binsPerShelf } = parsed;
+
+    let bins: Array<{
+      type: StorageType;
+      code: string;
+      rack: string;
+      shelf: string;
+      bin: string;
+      capacity: number;
+    }>;
+    let truncated = false;
+    const zoneTypes = new Set<StorageType>(["rack"]);
+
+    if (layout) {
+      const problem = layoutProblem(layout);
+      if (problem) return apiError(problem, 422);
+      bins = buildLayoutBins(layout, parsed.defaultBinCapacity, parsed.fridgeCapacity);
+      bins.forEach((b) => zoneTypes.add(b.type));
+    } else {
+      if (!rackCount || !shelvesPerRack || !binsPerShelf) {
+        return apiError("Rack, shelf and bin counts are required", 422);
+      }
+      const built = buildOnboardingBins({ ...parsed, rackCount, shelvesPerRack, binsPerShelf });
+      truncated = built.truncated;
+      bins = built.bins.map(({ zoneKey, ...b }) => ({
+        ...b,
+        type: zoneKey === "COLD" ? "cold" : "rack",
+      }));
+      if (parsed.hasColdStorage) zoneTypes.add("cold");
+      if (parsed.hasHazmatZone) zoneTypes.add("hazmat");
+      if (parsed.hasHighValueZone) zoneTypes.add("high_value");
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       const warehouse = await tx.warehouse.create({
@@ -40,60 +103,24 @@ export async function POST(request: Request) {
           code: parsed.warehouseCode,
           name: parsed.warehouseName,
           address: parsed.address || null,
+          ...(layout ? { layout } : {}),
         },
       });
 
-      const stdZone = await tx.warehouseZone.create({
-        data: {
-          warehouseId: warehouse.id,
-          code: "STD",
-          name: "General Storage",
-          handlingType: "STANDARD",
-        },
-      });
-
-      const coldZone = parsed.hasColdStorage
-        ? await tx.warehouseZone.create({
-            data: {
-              warehouseId: warehouse.id,
-              code: "COLD",
-              name: "Cold Storage & Fridges",
-              handlingType: "COLD",
-            },
-          })
-        : null;
-
-      if (parsed.hasHazmatZone) {
-        await tx.warehouseZone.create({
-          data: {
-            warehouseId: warehouse.id,
-            code: "HAZ",
-            name: "Hazardous Materials",
-            handlingType: "HAZMAT",
-          },
+      const zoneIds = new Map<StorageType, string>();
+      for (const type of zoneTypes) {
+        const { code, name, handlingType } = STORAGE_ZONES[type];
+        const zone = await tx.warehouseZone.create({
+          data: { warehouseId: warehouse.id, code, name, handlingType },
         });
-      }
-
-      if (parsed.hasHighValueZone) {
-        await tx.warehouseZone.create({
-          data: {
-            warehouseId: warehouse.id,
-            code: "HV",
-            name: "High-Value Secured",
-            handlingType: "HIGH_VALUE",
-          },
-        });
+        zoneIds.set(type, zone.id);
       }
 
       await tx.storageLocation.createMany({
-        data: bins.map((b) => ({
+        data: bins.map(({ type, ...b }) => ({
+          ...b,
           warehouseId: warehouse.id,
-          zoneId: b.zoneKey === "COLD" && coldZone ? coldZone.id : stdZone.id,
-          code: b.code,
-          rack: b.rack,
-          shelf: b.shelf,
-          bin: b.bin,
-          capacity: b.capacity,
+          zoneId: zoneIds.get(type),
         })),
       });
 
@@ -107,6 +134,7 @@ export async function POST(request: Request) {
             areaSqFt: parsed.areaSqFt ?? null,
             binsCreated: bins.length,
             truncated,
+            source: layout ? "floor_map" : "manual",
           },
         },
       });
