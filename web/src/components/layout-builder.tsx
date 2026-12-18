@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Sparkles, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { FileText, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ELEMENT_STYLES, FloorPlanLegend } from "@/components/floor-plan";
@@ -74,6 +74,24 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const selected = layout.elements.find((e) => e.id === selectedId);
+  const [manual, setManual] = useState(false);
+  const showMap = manual || layout.elements.length > 0;
+
+  // A thumbnail for each chosen image; PDFs get an icon instead.
+  const previews = useMemo(
+    () => files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)),
+    [files]
+  );
+  useEffect(() => () => previews.forEach((url) => url && URL.revokeObjectURL(url)), [previews]);
+
+  function addFiles(list: FileList | null) {
+    const picked = Array.from(list ?? []).filter(
+      (f) => f.type.startsWith("image/") || f.type === "application/pdf"
+    );
+    if (!picked.length) return;
+    setFiles((current) => [...current, ...picked].slice(0, MAX_FILES));
+    setError(null);
+  }
 
   async function analyze() {
     setError(null);
@@ -163,25 +181,62 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
 
   return (
     <div className="space-y-3">
-      <div className="space-y-2 rounded-md border bg-slate-50/70 p-3">
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
-          <Upload className="h-4 w-4 text-primary" />
-          Upload a blueprint or up to {MAX_FILES} photos
-          <input
-            type="file"
-            multiple
-            accept="image/jpeg,image/png,image/webp,application/pdf"
-            className="sr-only"
-            onChange={(e) => {
-              setFiles(Array.from(e.target.files ?? []).slice(0, MAX_FILES));
-              setError(null);
+      <div className="space-y-3 rounded-2xl border bg-slate-50/70 p-4">
+        {files.length < MAX_FILES && (
+          <label
+            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-7 text-center transition-colors focus-within:border-primary hover:border-primary hover:bg-red-50/40"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              addFiles(e.dataTransfer.files);
             }}
-          />
-        </label>
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-primary">
+              <Upload className="h-6 w-6" />
+            </span>
+            <span className="text-sm font-semibold text-slate-900">
+              {files.length ? "Add another photo" : "Drop a blueprint or photos here"}
+            </span>
+            <span className="text-xs text-slate-500">
+              or click to choose · JPG, PNG, WEBP or PDF · up to {MAX_FILES}
+            </span>
+            <input
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              className="sr-only"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                // Lets a removed file be picked again.
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
         {files.length > 0 && (
-          <p className="truncate text-[11px] text-slate-500">
-            {files.map((f) => f.name).join(", ")}
-          </p>
+          <ul className="grid grid-cols-3 gap-3">
+            {files.map((file, index) => (
+              <li key={`${file.name}-${index}`} className="relative overflow-hidden rounded-xl border bg-white">
+                <div className="flex h-32 items-center justify-center bg-slate-100">
+                  {previews[index] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={previews[index]} alt={file.name} className="h-full w-full object-contain" />
+                  ) : (
+                    <FileText className="h-10 w-10 text-slate-400" />
+                  )}
+                </div>
+                <p className="truncate px-2 py-1.5 text-xs text-slate-600">{file.name}</p>
+                <button
+                  type="button"
+                  onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}
+                  aria-label={`Remove ${file.name}`}
+                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white text-slate-700 shadow hover:text-primary"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
         <Input
           placeholder="Optional hint, e.g. 6 racks, 30 m x 20 m, fridge near the gate"
@@ -197,6 +252,18 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
         {aiNotes && <p className="text-[11px] text-slate-500">AI note: {aiNotes}</p>}
       </div>
 
+      {!showMap && (
+        <button
+          type="button"
+          onClick={() => setManual(true)}
+          className="w-full text-center text-sm font-semibold text-primary hover:underline"
+        >
+          No photo? Draw the map yourself
+        </button>
+      )}
+
+      {showMap && (
+        <>
       <p className="text-[11px] text-slate-500">
         Check the map against your warehouse. Drag to move, click to edit, or add items.
       </p>
@@ -252,6 +319,8 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
         {layout.elements.filter((e) => isStorage(e.type)).length} storage units •{" "}
         {countLayoutBins(layout)} bins
       </p>
+        </>
+      )}
     </div>
   );
 }

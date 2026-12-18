@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/logo";
+import { BrandPanel } from "@/components/auth-frame";
 import {
   Lock,
   Mail,
@@ -194,39 +195,44 @@ export default function RegisterWizardPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
-      <div
-        className={`w-full space-y-6 ${useMap && step >= 3 ? "max-w-3xl" : "max-w-lg"}`}
-      >
+    <div className="flex min-h-screen bg-white">
+      {/* Narrower while the floor map is showing, which needs the room. */}
+      <BrandPanel compact={useMap && step >= 3} />
+      <main className="flex min-w-0 flex-1 items-center justify-center px-4 py-8">
+      <div className={`w-full space-y-6 ${useMap && step >= 3 ? "max-w-3xl" : "max-w-md"}`}>
         <div className="flex flex-col items-center text-center">
           <Logo className="h-16" />
-          <p className="mt-1 text-xs text-slate-500">Workspace & Warehouse Setup</p>
+          <p className="mt-1 text-sm text-slate-500">Set up your workspace in 4 quick steps</p>
         </div>
 
         {/* Stepper */}
-        <div className="grid grid-cols-4 gap-2">
+        <ol className="flex">
           {STEP_META.map((item) => {
             const active = step === item.step;
             const done = step > item.step;
             return (
-              <div
-                key={item.step}
-                className={`rounded-md border px-2.5 py-2 text-center transition-colors ${
-                  active
-                    ? "border-primary bg-primary/5"
-                    : done
-                      ? "border-emerald-200 bg-emerald-50/70"
-                      : "border-slate-200 bg-white"
-                }`}
-              >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  Step {item.step}
-                </div>
-                <div className="truncate text-xs font-medium text-slate-900">{item.title}</div>
-              </div>
+              <li key={item.step} className="relative flex flex-1 flex-col items-center text-center" aria-current={active ? "step" : undefined}>
+                {item.step > 1 && (
+                  <span className={`absolute right-1/2 top-5 h-0.5 w-full ${step >= item.step ? "bg-primary" : "bg-slate-200"}`} />
+                )}
+                <span
+                  className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-bold ${
+                    active
+                      ? "border-primary bg-primary text-white ring-4 ring-primary/15"
+                      : done
+                        ? "border-primary bg-white text-primary"
+                        : "border-slate-200 bg-white text-slate-400"
+                  }`}
+                >
+                  {done ? <CheckCircle2 className="h-5 w-5" /> : item.step}
+                </span>
+                <span className={`mt-2 px-1 text-xs leading-tight ${active ? "font-bold text-slate-900" : "text-slate-500"}`}>
+                  {item.title}
+                </span>
+              </li>
             );
           })}
-        </div>
+        </ol>
 
         <Card>
           <CardHeader>
@@ -264,7 +270,7 @@ export default function RegisterWizardPage() {
                         <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                         <Input
                           id="name"
-                          placeholder="Alex Rivera"
+                          placeholder="Rahul Sharma"
                           className="pl-9"
                           value={name}
                           onChange={(e) => setName(e.target.value)}
@@ -282,7 +288,7 @@ export default function RegisterWizardPage() {
                         <Input
                           id="email"
                           type="email"
-                          placeholder="admin@company.com"
+                          placeholder="rahul@company.com"
                           className="pl-9"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
@@ -496,6 +502,7 @@ export default function RegisterWizardPage() {
           </CardContent>
         </Card>
       </div>
+      </main>
     </div>
   );
 }

@@ -72,7 +72,7 @@ export default function Login() {
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
-              placeholder="name@company.com"
+              placeholder="rahul@company.com"
             />
             <Field
               label="Password"

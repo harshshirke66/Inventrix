@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 
 const PUBLIC_PATHS = [
+  "/welcome",
   "/login",
   "/register",
   "/api/auth/login",
@@ -34,6 +35,12 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+
+  // Visitors who are not signed in get the landing page at the root address.
+  if (pathname === "/" && !(token && (await verifySessionToken(token)))) {
+    return NextResponse.rewrite(new URL("/welcome", request.url));
+  }
+
   if (!token) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
