@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { useFocusEffect } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { router, useFocusEffect } from "expo-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 
 export interface Product {
@@ -100,6 +100,17 @@ export const useMissingCases = () =>
       queryFn: () => api<{ cases: MissingCase[] }>("/api/misplaced/cases").then((r) => r.cases),
     })
   );
+
+/** Opens a case for a product that is not in its bin, or the one already open for it. */
+export const useReportMissing = () =>
+  useMutation({
+    mutationFn: (body: { productId: string; locationId: string }) =>
+      api<{ case: { id: string } }>("/api/misplaced/cases", { method: "POST", body }),
+    onSuccess: (r) => router.push({ pathname: "/missing/[id]", params: { id: r.case.id } }),
+  });
+
+/** The bins that hold a product right now. */
+export const placesOf = (p: Product) => p.inventory.filter((i) => i.quantity > 0);
 
 export const useProducts = () =>
   useFresh(useQuery({

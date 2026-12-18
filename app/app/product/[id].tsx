@@ -4,7 +4,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { statusOf, useProducts, type Box, type Product } from "../../src/data";
+import { statusOf, useProducts, useReportMissing, type Box, type Product } from "../../src/data";
 import { colors } from "../../src/theme";
 import { STOCK_UNITS, toBaseQuantity, unitsFor } from "../../src/units";
 import { Button, Card, Chips, Field, Message, Photo, StatusBadge, FormScroll, styles } from "../../src/ui";
@@ -57,14 +57,7 @@ function Details({ product }: { product: Product }) {
     });
   }
   const waiting = boxes.data?.filter((b) => !b.scannedAt).length ?? 0;
-  const report = useMutation({
-    mutationFn: (locationId: string) =>
-      api<{ case: { id: string } }>("/api/misplaced/cases", {
-        method: "POST",
-        body: { productId: product.id, locationId },
-      }),
-    onSuccess: (r) => router.push({ pathname: "/missing/[id]", params: { id: r.case.id } }),
-  });
+  const report = useReportMissing();
 
   function start(next: Action) {
     setDone(null);
@@ -122,8 +115,8 @@ function Details({ product }: { product: Product }) {
                       title="Not found"
                       icon="search"
                       outline
-                      busy={report.isPending && report.variables === location.id}
-                      onPress={() => report.mutate(location.id)}
+                      busy={report.isPending && report.variables?.locationId === location.id}
+                      onPress={() => report.mutate({ productId: product.id, locationId: location.id })}
                     />
                   )}
                 </View>

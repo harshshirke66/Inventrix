@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { statusOf, useProducts, type Status } from "../../src/data";
+import { Ionicons } from "@expo/vector-icons";
+import { placesOf, statusOf, useProducts, type Status } from "../../src/data";
+import { colors } from "../../src/theme";
 import { Card, Chips, Message, Photo, StatusBadge, styles } from "../../src/ui";
 
 const FILTERS: Array<{ value: Status | "all"; label: string }> = [
@@ -21,7 +23,11 @@ export default function Stock() {
   const shown = (products.data ?? []).filter(
     (p) =>
       (status === "all" || statusOf(p) === status) &&
-      (p.name.toLowerCase().includes(query) || p.sku.toLowerCase().includes(query))
+      (p.name.toLowerCase().includes(query) ||
+        // A box code starts with its product's SKU.
+        query.startsWith(p.sku.toLowerCase()) ||
+        p.sku.toLowerCase().includes(query) ||
+        placesOf(p).some((i) => i.location.code.toLowerCase().includes(query)))
   );
 
   return (
@@ -38,9 +44,9 @@ export default function Stock() {
         <View style={{ gap: 12 }}>
           <TextInput
             style={styles.input}
-            placeholder="Search product or SKU"
+            placeholder="Name, SKU, bin or box code"
             placeholderTextColor="#98a2b3"
-            accessibilityLabel="Search product or SKU"
+            accessibilityLabel="Name, SKU, bin or box code"
             value={search}
             onChangeText={setSearch}
           />
@@ -53,28 +59,64 @@ export default function Stock() {
           {products.isLoading ? "Loading..." : "No products here. Add products on the website."}
         </Text>
       }
-      renderItem={({ item }) => (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push({ pathname: "/product/[id]", params: { id: item.id } })}
-        >
-          <Card style={styles.row}>
-            <Photo path={item.imageUrl} />
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.heading} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text style={styles.muted}>{item.sku}</Text>
-            </View>
-            <View style={{ alignItems: "flex-end", gap: 4 }}>
-              <Text style={styles.heading}>
-                {item.totalStock} <Text style={styles.muted}>{item.unitOfMeasure}</Text>
-              </Text>
-              <StatusBadge status={statusOf(item)} />
-            </View>
+      renderItem={({ item }) => {
+        const places = placesOf(item);
+        // Bins matching the search come first, so a searched bin is never cut off.
+        const ordered = [...places].sort(
+          (x, y) =>
+            Number(Boolean(query) && y.location.code.toLowerCase().includes(query)) -
+            Number(Boolean(query) && x.location.code.toLowerCase().includes(query))
+        );
+        const openProduct = () =>
+          router.push({ pathname: "/product/[id]", params: { id: item.id } });
+        return (
+          <Card>
+            <Pressable accessibilityRole="button" onPress={openProduct} style={styles.row}>
+              <Photo path={item.imageUrl} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={styles.heading} numberOfLines={2}>
+                  {item.name}
+                </Text>
+                <Text style={styles.muted}>{item.sku}</Text>
+              </View>
+              <View style={{ alignItems: "flex-end", gap: 4 }}>
+                <Text style={styles.heading}>
+                  {item.totalStock} <Text style={styles.muted}>{item.unitOfMeasure}</Text>
+                </Text>
+                <StatusBadge status={statusOf(item)} />
+              </View>
+            </Pressable>
+            {ordered.slice(0, 3).map(({ location, quantity }) => (
+              <Pressable
+                key={location.id}
+                accessibilityRole="button"
+                accessibilityHint="Shows the bin on the map"
+                onPress={() =>
+                  router.push({
+                    pathname: "/map",
+                    params: { warehouseId: location.warehouse.id, code: location.code },
+                  })
+                }
+                style={[styles.row, { backgroundColor: colors.background, borderRadius: 10, padding: 10 }]}
+              >
+                <Ionicons name="location" size={18} color={colors.red} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.heading}>{location.code}</Text>
+                  <Text style={styles.muted}>
+                    {location.warehouse.name} · {quantity} {item.unitOfMeasure}
+                  </Text>
+                </View>
+                <Text style={{ color: colors.red, fontWeight: "700", fontSize: 13 }}>Map</Text>
+              </Pressable>
+            ))}
+            {places.length > 3 && (
+              <Pressable accessibilityRole="button" onPress={openProduct}>
+                <Text style={styles.muted}>+ {places.length - 3} more bins</Text>
+              </Pressable>
+            )}
           </Card>
-        </Pressable>
-      )}
+        );
+      }}
     />
   );
 }

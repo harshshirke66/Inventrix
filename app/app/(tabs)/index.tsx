@@ -4,8 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../src/auth";
 import {
   statusOf,
-  isOpen,
-  useMissingCases,
   useMovements,
   useProducts,
   useToScan,
@@ -19,8 +17,6 @@ export default function Home() {
   const { user } = useAuth();
   const products = useProducts();
   const movements = useMovements();
-  const missing = useMissingCases();
-  const openCases = missing.data?.filter(isOpen) ?? [];
   const waiting = useToScan().data?.length;
   const count = (status: Status) =>
     products.data?.filter((p) => statusOf(p) === status).length ?? "–";
@@ -50,7 +46,6 @@ export default function Home() {
           onRefresh={() => {
             void products.refetch();
             void movements.refetch();
-            void missing.refetch();
           }}
         />
       }
@@ -104,27 +99,6 @@ export default function Home() {
           </Pressable>
         ))}
       </View>
-
-      {openCases.length > 0 && (
-        <Card>
-          <Text style={styles.heading}>Missing items ({openCases.length})</Text>
-          {openCases.map((c) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="button"
-              onPress={() => router.push({ pathname: "/missing/[id]", params: { id: c.id } })}
-              style={styles.row}
-            >
-              <Ionicons name="search" size={20} color={colors.red} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.text}>{c.product.name}</Text>
-                <Text style={styles.muted}>Missing from {c.expectedLocation.code}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
-          ))}
-        </Card>
-      )}
 
       <Card>
         <Text style={styles.heading}>Recent activity</Text>
