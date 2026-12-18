@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { databaseUrl } from "@/lib/database-url";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -7,6 +8,7 @@ const globalForPrisma = globalThis as unknown as {
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
+    datasourceUrl: databaseUrl(process.env.DATABASE_URL),
     // Each query is a round trip to a remote database, so a stock or order transaction
     // easily outlasts the 5 second default.
     transactionOptions: { maxWait: 10_000, timeout: 30_000 },
