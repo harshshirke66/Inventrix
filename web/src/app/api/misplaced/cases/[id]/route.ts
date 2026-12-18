@@ -95,6 +95,8 @@ const actionSchema = z.discriminatedUnion("action", [
     locationId: z.string().min(1),
     /** True when the stock was left where it turned up instead of being put back. */
     leftThere: z.boolean().default(false),
+    /** The box in the worker's hand, when they scanned it. */
+    boxCode: z.string().trim().max(60).optional(),
   }),
 ]);
 
@@ -146,9 +148,12 @@ export async function POST(request: Request, context: Context) {
             locationId: missing.expectedLocationId,
           };
           const box = await tx.stockBox.findFirst({
-            where: { ...from, removedAt: null },
+            where: { ...from, removedAt: null, code: body.boxCode },
             orderBy: { createdAt: "asc" },
           });
+          if (body.boxCode && !box) {
+            throw new InventoryError("That box is not recorded in the old bin", 409);
+          }
           const held = await tx.inventory.findUnique({
             where: { productId_locationId: from },
           });

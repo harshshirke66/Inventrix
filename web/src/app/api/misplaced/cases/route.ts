@@ -5,7 +5,8 @@ import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-res
 export async function GET(request: Request) {
   try {
     const session = await requireAuth(request, "inventory:read");
-    const warehouseId = new URL(request.url).searchParams.get("warehouseId") ?? "";
+    // The website asks per warehouse; the phone app wants every case in the workspace.
+    const warehouseId = new URL(request.url).searchParams.get("warehouseId") ?? undefined;
     const cases = await prisma.missingCase.findMany({
       where: { orgId: session.orgId, warehouseId },
       orderBy: { reportedAt: "desc" },

@@ -38,6 +38,17 @@ export interface Suggestion {
   reasons: string[];
 }
 
+export interface MissingCase {
+  id: string;
+  warehouseId: string;
+  status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "DISMISSED";
+  product: { id: string; sku: string; name: string };
+  expectedLocation: { id: string; code: string };
+  foundLocation: { code: string } | null;
+}
+
+export const isOpen = (c: MissingCase) => c.status === "OPEN" || c.status === "IN_PROGRESS";
+
 export interface Movement {
   id: string;
   type: string;
@@ -79,6 +90,14 @@ export const useCheckedIn = () =>
     useQuery({
       queryKey: ["boxes", "checked"],
       queryFn: () => api<{ boxes: Box[] }>("/api/boxes?checked=1").then((r) => r.boxes),
+    })
+  );
+
+export const useMissingCases = () =>
+  useFresh(
+    useQuery({
+      queryKey: ["missing-cases"],
+      queryFn: () => api<{ cases: MissingCase[] }>("/api/misplaced/cases").then((r) => r.cases),
     })
   );
 

@@ -57,6 +57,14 @@ function Details({ product }: { product: Product }) {
     });
   }
   const waiting = boxes.data?.filter((b) => !b.scannedAt).length ?? 0;
+  const report = useMutation({
+    mutationFn: (locationId: string) =>
+      api<{ case: { id: string } }>("/api/misplaced/cases", {
+        method: "POST",
+        body: { productId: product.id, locationId },
+      }),
+    onSuccess: (r) => router.push({ pathname: "/missing/[id]", params: { id: r.case.id } }),
+  });
 
   function start(next: Action) {
     setDone(null);
@@ -96,19 +104,31 @@ function Details({ product }: { product: Product }) {
             {product.inventory
               .filter((i) => i.quantity > 0)
               .map(({ location, quantity }) => (
-                <Button
-                  key={location.id}
-                  icon="map-outline"
-                  outline
-                  title={`${location.warehouse.code} / ${location.code} · ${quantity}`}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/map",
-                      params: { warehouseId: location.warehouse.id, code: location.code },
-                    })
-                  }
-                />
+                <View key={location.id} style={styles.row}>
+                  <Button
+                    icon="map-outline"
+                    outline
+                    style={{ flex: 1 }}
+                    title={`${location.warehouse.code} / ${location.code} · ${quantity}`}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/map",
+                        params: { warehouseId: location.warehouse.id, code: location.code },
+                      })
+                    }
+                  />
+                  {canChange && (
+                    <Button
+                      title="Not found"
+                      icon="search"
+                      outline
+                      busy={report.isPending && report.variables === location.id}
+                      onPress={() => report.mutate(location.id)}
+                    />
+                  )}
+                </View>
               ))}
+            {report.error && <Message text={report.error.message} error />}
           </Card>
         )}
 
