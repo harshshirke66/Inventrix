@@ -10,6 +10,7 @@ import type { LabelProduct } from "@/components/barcode-label";
 
 const SELECT = "h-9 w-full rounded-md border border-input bg-card px-3 text-sm";
 const PHOTO_SIDE = 800;
+const UNITS = ["kg", "g", "mg", "L", "ml", "ton", "lb"];
 
 /** Phone photos are several megabytes; a label-sized record only needs a small copy. */
 async function shrinkPhoto(file: File): Promise<string> {
@@ -44,6 +45,8 @@ export function ProductForm({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [weight, setWeight] = useState("");
+  const [weightUnit, setWeightUnit] = useState("kg");
+  const [customUnit, setCustomUnit] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState("");
   const [uom, setUom] = useState("UNIT");
@@ -81,7 +84,8 @@ export function ProductForm({
         body: JSON.stringify({
           name,
           description: description || undefined,
-          weightKg: weight ? Number(weight) : undefined,
+          weight: weight ? Number(weight) : undefined,
+          weightUnit: weightUnit.trim() || undefined,
           photo: photo ?? undefined,
           sku: sku || undefined,
           barcode,
@@ -165,14 +169,43 @@ export function ProductForm({
       {photoError && <p className="text-xs text-red-600">{photoError}</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Weight (kg)">
-          <Input
-            type="number"
-            min={0}
-            step="0.001"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-          />
+        <Field label="Weight / volume">
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              min={0}
+              step="any"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+            />
+            <select
+              className={`${SELECT} w-24 shrink-0`}
+              aria-label="Weight or volume unit"
+              value={customUnit ? "custom" : weightUnit}
+              onChange={(e) => {
+                const custom = e.target.value === "custom";
+                setCustomUnit(custom);
+                setWeightUnit(custom ? "" : e.target.value);
+              }}
+            >
+              {UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+              <option value="custom">Other...</option>
+            </select>
+          </div>
+          {customUnit && (
+            <Input
+              maxLength={12}
+              required
+              aria-label="Your own unit"
+              placeholder="Your unit (e.g. gallon)"
+              value={weightUnit}
+              onChange={(e) => setWeightUnit(e.target.value)}
+            />
+          )}
         </Field>
         <Field label="Category">
           <select className={SELECT} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>

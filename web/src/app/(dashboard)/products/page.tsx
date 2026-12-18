@@ -24,7 +24,8 @@ interface ProductItem {
   barcode: string | null;
   name: string;
   imageUrl: string | null;
-  weightKg: number | null;
+  weight: number | null;
+  weightUnit: string;
   inventory: Array<{ quantity: number; location: { code: string; warehouse: { id: string } } }>;
   unitOfMeasure: string;
   minStockLevel: number;
@@ -299,9 +300,9 @@ export default function ProductsPage() {
                           )}
                           <span>
                             {p.name}
-                            {p.weightKg ? (
+                            {p.weight ? (
                               <span className="block text-xs font-normal text-slate-500">
-                                {p.weightKg} kg
+                                {p.weight} {p.weightUnit}
                               </span>
                             ) : null}
                           </span>

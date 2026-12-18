@@ -10,7 +10,8 @@ export interface LabelProduct {
   name: string;
   sku: string;
   barcode: string | null;
-  weightKg?: number | null;
+  weight?: number | null;
+  weightUnit?: string;
 }
 
 /** Sends the labels to the printer from a hidden frame, one label per 50 × 30 mm page. */
@@ -87,7 +88,7 @@ export function BarcodeLabel({ product, onClose }: { product: LabelProduct; onCl
           <svg ref={svg} className="h-auto max-w-full" />
           <div className="meta text-[11px] text-slate-600">
             {product.sku}
-            {product.weightKg ? ` • ${product.weightKg} kg` : ""}
+            {product.weight ? ` • ${product.weight} ${product.weightUnit}` : ""}
           </div>
         </div>
         {error && (

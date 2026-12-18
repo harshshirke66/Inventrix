@@ -6,7 +6,8 @@ import { generateBarcode, generateSku } from "@/lib/product-codes";
 
 const createProductSchema = z.object({
   sku: z.string().trim().min(2).max(60).toUpperCase().optional(),
-  weightKg: z.number().positive().max(100000).optional(),
+  weight: z.number().positive().max(1_000_000).optional(),
+  weightUnit: z.string().trim().min(1).max(12).default("kg"),
   // A small JPEG, PNG or WebP as a data URL; the form shrinks photos before sending.
   photo: z
     .string()
@@ -161,7 +162,8 @@ export async function POST(request: Request) {
           barcode,
           name: parsed.name,
           description: parsed.description || null,
-          weightKg: parsed.weightKg ?? null,
+          weight: parsed.weight ?? null,
+          weightUnit: parsed.weightUnit,
           categoryId: parsed.categoryId || null,
           unitOfMeasure: parsed.unitOfMeasure,
           imageUrl: parsed.imageUrl || null,

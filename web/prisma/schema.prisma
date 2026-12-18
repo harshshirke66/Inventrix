@@ -224,7 +224,9 @@ model Product {
   categoryId            String?                @map("category_id")
   unitOfMeasure         String                 @default("UNIT") @map("unit_of_measure")
   imageUrl              String?                @map("image_url")
-  weightKg              Float?                 @map("weight_kg")
+  // Net weight or volume, in whatever unit was chosen. The column predates the unit.
+  weight                Float?                 @map("weight_kg")
+  weightUnit            String                 @default("kg") @map("weight_unit")
   photo                 ProductPhoto?
   minStockLevel         Int                    @default(10) @map("min_stock_level")
   reorderQuantity       Int                    @default(50) @map("reorder_quantity")
