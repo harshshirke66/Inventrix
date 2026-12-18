@@ -12,6 +12,7 @@ declare global {
   interface Window {
     startCall?: (data: CallData) => void;
     endCall?: () => void;
+    setMuted?: (muted: boolean) => void;
   }
 }
 
@@ -54,6 +55,7 @@ export default function EmbeddedCall() {
       };
       stop = () => finish();
       window.endCall = () => finish();
+      window.setMuted = (muted) => mic?.getTracks().forEach((t) => (t.enabled = !muted));
 
       const add = (who: Turn["who"], text: string) => {
         const last = log.current[log.current.length - 1];
@@ -62,6 +64,7 @@ export default function EmbeddedCall() {
             ? [...log.current.slice(0, -1), { who, text: last.text + text }]
             : [...log.current, { who, text }];
         setTurns(log.current);
+        tell({ type: "turns", turns: log.current });
       };
 
       try {
@@ -142,6 +145,7 @@ export default function EmbeddedCall() {
       stop();
       delete window.startCall;
       delete window.endCall;
+      delete window.setMuted;
     };
   }, []);
 

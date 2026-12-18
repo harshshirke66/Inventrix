@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daysLate, dispatchProgress } from "../order-progress";
+import { daysLate, dispatchProgress, isCallingHour } from "../order-progress";
 import { getRolePermissions, STAFF_ROLES } from "../rbac";
 
 test("dispatch progress adds up every line", () => {
@@ -32,4 +32,12 @@ test("an order is late once today or the promised date passes the deadline", () 
   assert.equal(daysLate(order("2026-12-20", "2026-12-23"), today), 3);
   assert.equal(daysLate(order("2026-12-16", "2026-12-15"), today), 2);
   assert.equal(daysLate(order("2026-12-16", null, "RECEIVED"), today), 0);
+});
+
+test("automatic calls keep to Indian working hours", () => {
+  const at = (utc: string) => isCallingHour(new Date(`2026-12-19T${utc}:00Z`));
+  assert.equal(at("04:29"), false);
+  assert.equal(at("04:30"), true);
+  assert.equal(at("12:29"), true);
+  assert.equal(at("12:30"), false);
 });

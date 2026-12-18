@@ -2,15 +2,28 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Phone, Plus, Send, ShoppingCart, Trash2, Truck, X } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Mail,
+  Phone,
+  Plus,
+  Send,
+  ShoppingCart,
+  Trash2,
+  Truck,
+  User,
+  X,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
-import { daysLate, dispatchProgress } from "@/lib/order-progress";
-import { describeQuantity } from "@/lib/packing";
+import { daysLate } from "@/lib/order-progress";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmptyState, Loading, PageHeader } from "@/components/ui/page-header";
+import { Initials, VendorOrderCard, type Order } from "@/components/vendor-order-card";
 import { VendorOrderForm } from "@/components/vendor-order-form";
 import { VendorPrices } from "@/components/vendor-prices";
 
@@ -37,42 +50,23 @@ export interface ProductOption {
   unitOfMeasure: string;
 }
 
-interface Order {
-  id: string;
-  poNumber: string;
-  status: string;
-  createdAt: string;
-  expectedAt: string | null;
-  deadlineAt: string | null;
-  vendorNote: string | null;
-  followups: Array<{
-    id: string;
-    status: string;
-    automatic: boolean;
-    summary: string | null;
-    transcript: Array<{ who: "agent" | "vendor"; text: string }> | null;
-    createdAt: string;
-  }>;
-  vendorUpdatedAt: string | null;
-  supplier: { name: string };
-  items: Array<{
-    id: string;
-    quantity: number;
-    dispatchedQty: number;
-    boxSize: number | null;
-    packType: string | null;
-    packInner: number | null;
-    product: { name: string; unitOfMeasure: string };
-  }>;
-}
-
 const emptyVendor = { name: "", contactName: "", email: "", phone: "" };
+
+type Filter = "all" | "open" | "late" | "received";
+
+const matches: Record<Filter, (order: Order) => boolean> = {
+  all: () => true,
+  open: (o) => o.status !== "RECEIVED",
+  late: (o) => daysLate(o) > 0,
+  received: (o) => o.status === "RECEIVED",
+};
 
 export default function VendorsPage() {
   const [tab, setTab] = useState<"vendors" | "orders">("vendors");
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(emptyVendor);
   const [ordering, setOrdering] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [message, setMessage] = useState("");
 
   const vendors = useQuery({
@@ -120,7 +114,20 @@ export default function VendorsPage() {
   });
 
   const list = vendors.data?.suppliers ?? [];
-  const openOrders = orders.data?.orders.filter((o) => o.status !== "RECEIVED").length ?? 0;
+  const all = orders.data?.orders ?? [];
+  const count = (key: Filter) => all.filter(matches[key]).length;
+  const shown = all.filter(matches[filter]);
+  const openFor = (name: string) => all.filter((o) => o.supplier.name === name && matches.open(o)).length;
+  const show = (next: Filter) => {
+    setFilter(next);
+    setTab("orders");
+  };
+  const stats = [
+    { label: "Vendors", value: list.length, icon: Truck, tone: "bg-slate-100 text-slate-700", open: () => setTab("vendors") },
+    { label: "Open orders", value: count("open"), icon: ShoppingCart, tone: "bg-amber-50 text-amber-600", open: () => show("open") },
+    { label: "Late", value: count("late"), icon: AlertTriangle, tone: "bg-red-50 text-red-600", open: () => show("late") },
+    { label: "Received", value: count("received"), icon: CheckCircle2, tone: "bg-emerald-50 text-emerald-600", open: () => show("received") },
+  ];
   const field = (key: keyof typeof emptyVendor, label: string, type = "text") => (
     <label className="text-xs text-slate-600">
       {label}
@@ -134,12 +141,12 @@ export default function VendorsPage() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader
         title="Vendors"
-        description="1. Add a vendor  →  2. Send invite  →  3. Order. The vendor updates the dispatch and you see it under Orders."
+        description="Order from your vendors, watch the dispatch and follow up."
         actions={
-          <Button size="sm" onClick={() => setAdding((v) => !v)}>
+          <Button onClick={() => setAdding((v) => !v)}>
             {adding ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {adding ? "Close" : "Add vendor"}
           </Button>
@@ -147,14 +154,21 @@ export default function VendorsPage() {
       />
 
       {message && (
-        <p className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-          {message}
-        </p>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {message}
+          </span>
+          <button aria-label="Dismiss" onClick={() => setMessage("")}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       )}
 
       {adding && (
         <Card>
-          <CardContent className="pt-4">
+          <CardContent className="p-5">
+            <p className="mb-3 text-sm font-semibold text-slate-900">New vendor</p>
             <form
               className="grid gap-3 sm:grid-cols-2"
               onSubmit={(e) => {
@@ -174,18 +188,55 @@ export default function VendorsPage() {
         </Card>
       )}
 
-      <div className="flex gap-2">
-        {(["vendors", "orders"] as const).map((t) => (
-          <Button
-            key={t}
-            size="sm"
-            variant={tab === t ? "primary" : "outline"}
-            aria-pressed={tab === t}
-            onClick={() => setTab(t)}
-          >
-            {t === "vendors" ? `Vendors (${list.length})` : `Orders (${openOrders} open)`}
-          </Button>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((stat) => (
+          <button key={stat.label} onClick={stat.open} className="text-left">
+            <Card className="flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+              <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl", stat.tone)}>
+                <stat.icon className="h-5 w-5" />
+              </span>
+              <span>
+                <span className="block text-2xl font-bold leading-none text-slate-900">{stat.value}</span>
+                <span className="text-xs text-slate-500">{stat.label}</span>
+              </span>
+            </Card>
+          </button>
         ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-lg bg-slate-100 p-1">
+          {(["vendors", "orders"] as const).map((t) => (
+            <button
+              key={t}
+              aria-pressed={tab === t}
+              onClick={() => setTab(t)}
+              className={cn(
+                "rounded-md px-5 py-1.5 text-sm font-medium transition",
+                tab === t ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
+              )}
+            >
+              {t === "vendors" ? "Vendors" : "Orders"}
+            </button>
+          ))}
+        </div>
+        {tab === "orders" && (
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(matches) as Filter[]).map((key) => (
+              <button
+                key={key}
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-medium capitalize",
+                  filter === key ? "border-navy bg-navy text-white" : "bg-white text-slate-600 hover:bg-slate-50"
+                )}
+              >
+                {key} · {count(key)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {tab === "vendors" &&
@@ -198,23 +249,46 @@ export default function VendorsPage() {
             description="Press Add vendor to add your first one."
           />
         ) : (
-          list.map((v) => (
-            <Card key={v.id}>
-              <CardContent className="space-y-3 pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="flex items-center gap-2 font-semibold text-slate-900">
-                      {v.name}
-                      <Badge variant={v.userId ? "success" : "warning"}>
-                        {v.userId ? "Invited" : "Not invited"}
-                      </Badge>
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {[v.contactName, v.email, v.phone].filter(Boolean).join(" · ") ||
-                        "No contact details"}
-                    </p>
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+            {list.map((v) => (
+              // The order form needs the full width.
+              <Card key={v.id} className={cn(ordering === v.id && "xl:col-span-2")}>
+                <CardContent className="space-y-4 p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <Initials name={v.name} />
+                      <div>
+                        <p className="text-base font-semibold text-slate-900">{v.name}</p>
+                        <p className="text-xs text-slate-500">{openFor(v.name)} open order(s)</p>
+                      </div>
+                    </div>
+                    <Badge variant={v.userId ? "success" : "warning"}>
+                      {v.userId ? "Invited" : "Not invited"}
+                    </Badge>
                   </div>
-                  <div className="flex gap-2">
+                  <ul className="space-y-1.5 text-sm text-slate-600">
+                    {[
+                      { icon: User, value: v.contactName },
+                      { icon: Mail, value: v.email },
+                      { icon: Phone, value: v.phone },
+                    ].map(
+                      (row, index) =>
+                        row.value && (
+                          <li key={index} className="flex items-center gap-2">
+                            <row.icon className="h-3.5 w-3.5 text-slate-400" />
+                            {row.value}
+                          </li>
+                        )
+                    )}
+                  </ul>
+                  {!v.email && (
+                    <p className="text-xs text-amber-700">No email, so they cannot be invited.</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+                    <Button size="sm" onClick={() => setOrdering(ordering === v.id ? "" : v.id)}>
+                      <ShoppingCart className="h-3.5 w-3.5" />
+                      {ordering === v.id ? "Cancel order" : "New order"}
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -224,13 +298,10 @@ export default function VendorsPage() {
                       <Send className="h-3.5 w-3.5" />
                       {v.userId ? "Resend password" : "Send invite"}
                     </Button>
-                    <Button size="sm" onClick={() => setOrdering(ordering === v.id ? "" : v.id)}>
-                      <ShoppingCart className="h-3.5 w-3.5" />
-                      {ordering === v.id ? "Cancel order" : "New order"}
-                    </Button>
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
+                      className="ml-auto text-red-600"
                       aria-label={`Delete ${v.name}`}
                       disabled={remove.isPending}
                       onClick={() => {
@@ -243,29 +314,27 @@ export default function VendorsPage() {
                         }
                       }}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                      <Trash2 className="h-3.5 w-3.5" />
                       Delete
                     </Button>
                   </div>
-                </div>
-                {!v.email && (
-                  <p className="text-xs text-amber-700">No email, so they cannot be invited.</p>
-                )}
-                {ordering === v.id && (
-                  <VendorOrderForm
-                    vendor={v}
-                    products={products.data?.products ?? []}
-                    onPlaced={(text) => {
-                      setMessage(text);
-                      setOrdering("");
-                      setTab("orders");
-                    }}
-                  />
-                )}
-                <VendorPrices vendor={v} products={products.data?.products ?? []} />
-              </CardContent>
-            </Card>
-          ))
+                  {ordering === v.id && (
+                    <VendorOrderForm
+                      vendor={v}
+                      products={products.data?.products ?? []}
+                      onPlaced={(text) => {
+                        setMessage(text);
+                        setOrdering("");
+                        setFilter("all");
+                        setTab("orders");
+                      }}
+                    />
+                  )}
+                  <VendorPrices vendor={v} products={products.data?.products ?? []} />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         ))}
 
       {tab === "orders" &&
@@ -273,102 +342,24 @@ export default function VendorsPage() {
           <Loading />
         ) : orders.error ? (
           <p className="text-sm text-red-700">{orders.error.message}</p>
-        ) : !orders.data?.orders.length ? (
+        ) : !shown.length ? (
           <EmptyState
             icon={ShoppingCart}
-            title="No orders yet"
-            description="Open the Vendors tab and press New order."
+            title={all.length ? "No orders in this filter" : "No orders yet"}
+            description={all.length ? "Pick another filter above." : "Open Vendors and press New order."}
           />
         ) : (
           <>
-            {orders.data.orders.map((o) => (
-              <OrderRow key={o.id} order={o} />
-            ))}
+            <div className="grid items-start gap-4 2xl:grid-cols-2">
+              {shown.map((o) => (
+                <VendorOrderCard key={o.id} order={o} />
+              ))}
+            </div>
             <p className="text-xs text-slate-500">
               When goods arrive, receive them into a bin on the AI Procurement page.
             </p>
           </>
         ))}
     </div>
-  );
-}
-
-function OrderRow({ order }: { order: Order }) {
-  const progress = dispatchProgress(order.items);
-  const received = order.status === "RECEIVED";
-  const late = daysLate(order);
-  const call = useMutation({
-    mutationFn: () => apiFetch(`/api/vendor-orders/${order.id}/call`, { method: "POST" }),
-  });
-  return (
-    <Card>
-      <CardContent className="space-y-2 pt-4 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p>
-            <b className="text-slate-900">{order.supplier.name}</b>{" "}
-            <span className="font-mono text-xs text-slate-500">{order.poNumber}</span>
-          </p>
-          <Badge
-            variant={
-              late
-                ? "destructive"
-                : received || progress.dispatched === progress.ordered
-                  ? "success"
-                  : "warning"
-            }
-          >
-            {received ? "Received" : late ? `${late} day(s) late` : progress.label}
-          </Badge>
-        </div>
-        {order.items.map((i) => (
-          <p key={i.id} className="text-xs text-slate-600">
-            {i.product.name}: <b>{i.dispatchedQty}</b> of{" "}
-            {describeQuantity({ ...i, unit: i.product.unitOfMeasure })} dispatched
-          </p>
-        ))}
-        <p className="text-xs text-slate-500">
-          {order.deadlineAt && `Needed by ${new Date(order.deadlineAt).toLocaleDateString()} · `}
-          {order.expectedAt
-            ? `Expected ${new Date(order.expectedAt).toLocaleDateString()}`
-            : "No arrival date yet"}
-          {order.vendorNote && ` · ${order.vendorNote}`}
-          {order.vendorUpdatedAt &&
-            ` · updated ${new Date(order.vendorUpdatedAt).toLocaleString()}`}
-        </p>
-        {!received && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant={late ? "primary" : "outline"}
-              disabled={call.isPending || order.followups[0]?.status === "RINGING"}
-              onClick={() => call.mutate()}
-            >
-              <Phone className="h-3.5 w-3.5" />
-              {order.followups[0]?.status === "RINGING" ? "Ringing the vendor..." : "Follow-up call"}
-            </Button>
-            <span className="text-xs text-slate-500">Rings in the vendor&apos;s phone app.</span>
-          </div>
-        )}
-        {order.followups.map((f) => (
-          <div key={f.id} className="space-y-1 border-t pt-2 text-xs">
-            <p className="font-medium text-slate-700">
-              {f.automatic ? "Automatic call" : "Call"} · {new Date(f.createdAt).toLocaleString()} ·{" "}
-              {f.status.replace("_", " ").toLowerCase()}
-            </p>
-            {f.summary && <p className="text-slate-700">{f.summary}</p>}
-            {Boolean(f.transcript?.length) && (
-              <details>
-                <summary className="cursor-pointer text-slate-500">Read conversation</summary>
-                {f.transcript?.map((t, index) => (
-                  <p key={index} className="pt-1 text-slate-600">
-                    <b>{t.who === "agent" ? "AI" : "Vendor"}:</b> {t.text}
-                  </p>
-                ))}
-              </details>
-            )}
-          </div>
-        ))}
-      </CardContent>
-    </Card>
   );
 }

@@ -11,6 +11,12 @@ export function dispatchProgress(items: Array<{ quantity: number; dispatchedQty:
   return { ordered, dispatched, label };
 }
 
+/** Vendors are only called by the system between 10am and 6pm in India. */
+export function isCallingHour(now: Date = new Date()) {
+  const hour = new Date(now.getTime() + 5.5 * 3_600_000).getUTCHours();
+  return hour >= 10 && hour < 18;
+}
+
 /**
  * Days an order is past what the buyer asked for, counting the vendor's own promised date:
  * promising a date after the deadline is already a delay. 0 when on time or received.

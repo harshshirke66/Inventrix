@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { daysLate } from "@/lib/order-progress";
+import { daysLate, isCallingHour } from "@/lib/order-progress";
 import { describeQuantity } from "@/lib/packing";
 import { sendCallPush } from "@/lib/push";
 
@@ -28,6 +28,7 @@ export async function ringOrder(orderId: string, automatic = false) {
 
 /** Rings the first late order, among those matching, that has not been chased lately. */
 export async function chaseLateOrder(supplier: { userId: string } | { orgId: string }) {
+  if (!isCallingHour()) return;
   const orders = await prisma.purchaseOrder.findMany({
     where: {
       supplier: "userId" in supplier ? supplier : { ...supplier, userId: { not: null } },
