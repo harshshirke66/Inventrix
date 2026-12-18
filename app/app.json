@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "INVENTRIX",
+    "slug": "inventrix-app",
+    "version": "0.1.0",
+    "scheme": "inventrix",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow INVENTRIX to scan product and location barcodes."
+        }
+      ],
+      "expo-sqlite",
+      "expo-notifications"
+    ]
+  }
+}
