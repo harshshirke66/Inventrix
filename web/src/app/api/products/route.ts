@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
-import { generateBarcode, generateSku } from "@/lib/product-codes";
+import { generateSku } from "@/lib/product-codes";
 
 const createProductSchema = z.object({
   sku: z.string().trim().min(2).max(60).toUpperCase().optional(),
@@ -124,9 +124,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = createProductSchema.parse(body);
 
-    // Both codes are optional for the person adding the product, never for the record.
+    // Barcodes belong to boxes of stock; a product only has one if the maker's is given.
     const sku = parsed.sku ?? generateSku();
-    const barcode = parsed.barcode || generateBarcode();
+    const barcode = parsed.barcode || null;
 
     const existingSku = await prisma.product.findFirst({
       where: { orgId: session.orgId, sku },
@@ -135,9 +135,9 @@ export async function POST(request: Request) {
       return apiError(`SKU ${sku} already exists`, 409);
     }
 
-    const existingBarcode = await prisma.product.findFirst({
-      where: { orgId: session.orgId, barcode },
-    });
+    const existingBarcode = barcode
+      ? await prisma.product.findFirst({ where: { orgId: session.orgId, barcode } })
+      : null;
     if (existingBarcode) {
       return apiError(`Barcode ${barcode} is already assigned to another product`, 409);
     }

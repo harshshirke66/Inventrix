@@ -3,9 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { PackagePlus, Search, Archive, Tag, Barcode, Package, Plus, X, MapPin, Printer } from "lucide-react";
-import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { BarcodeLabel, type LabelProduct } from "@/components/barcode-label";
+import { PackagePlus, Search, Archive, Tag, Package, Plus, X, MapPin } from "lucide-react";
+import { apiFetch } from "@/lib/api-client";
 import { ProductForm } from "@/components/product-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,7 +20,6 @@ interface Category {
 interface ProductItem {
   id: string;
   sku: string;
-  barcode: string | null;
   name: string;
   imageUrl: string | null;
   weight: number | null;
@@ -56,11 +54,6 @@ export default function ProductsPage() {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [barcodeQuery, setBarcodeQuery] = useState("");
-  const [barcodeResult, setBarcodeResult] = useState<ProductItem | null>(null);
-  const [barcodeError, setBarcodeError] = useState<string | null>(null);
-
-  const [label, setLabel] = useState<LabelProduct | null>(null);
   const [newCategoryName, setNewCategoryName] = useState("");
 
   const { data: categoriesData } = useQuery({
@@ -100,21 +93,6 @@ export default function ProductsPage() {
     },
   });
 
-  async function handleBarcodeLookup(e: React.FormEvent) {
-    e.preventDefault();
-    setBarcodeError(null);
-    setBarcodeResult(null);
-    if (!barcodeQuery.trim()) return;
-    try {
-      const res = await apiFetch<{ product: ProductItem }>(
-        `/api/products/barcode/${encodeURIComponent(barcodeQuery.trim())}`
-      );
-      setBarcodeResult(res.product);
-    } catch (err) {
-      setBarcodeError(err instanceof ApiClientError ? err.message : "Lookup failed");
-    }
-  }
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -136,15 +114,12 @@ export default function ProductsPage() {
                 <PackagePlus className="h-4 w-4 text-primary" />
                 Register Product
               </CardTitle>
-              <CardDescription>Only the name is required. A barcode is made for you.</CardDescription>
+              <CardDescription>Only the name is required. Box barcodes are made when you add stock.</CardDescription>
             </CardHeader>
             <CardContent>
               <ProductForm
                 categories={categoriesData?.categories ?? []}
-                onCreated={(product) => {
-                  setShowCreateForm(false);
-                  setLabel(product);
-                }}
+                onCreated={() => setShowCreateForm(false)}
               />
             </CardContent>
           </Card>
@@ -188,53 +163,12 @@ export default function ProductsPage() {
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Barcode className="h-4 w-4 text-primary" />
-            <CardTitle>Barcode Lookup</CardTitle>
-          </div>
-          <form onSubmit={handleBarcodeLookup} className="flex items-center gap-2">
-            <Input
-              placeholder="Scan or type barcode / SKU..."
-              className="h-8 w-64 text-xs"
-              value={barcodeQuery}
-              onChange={(e) => setBarcodeQuery(e.target.value)}
-            />
-            <Button type="submit" size="sm" variant="outline">
-              Lookup
-            </Button>
-          </form>
-        </CardHeader>
-        {(barcodeResult || barcodeError) && (
-          <CardContent className="pt-0">
-            {barcodeError ? (
-              <p className="text-xs text-red-600">{barcodeError}</p>
-            ) : (
-              barcodeResult && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-slate-50 px-3 py-2 text-xs">
-                  <div>
-                    <span className="font-mono font-semibold">{barcodeResult.sku}</span> —{" "}
-                    <span className="font-medium text-slate-900">{barcodeResult.name}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline">
-                      Available: {barcodeResult.availableStock} {barcodeResult.unitOfMeasure}
-                    </Badge>
-                  </div>
-                </div>
-              )
-            )}
-          </CardContent>
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Active Products</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
               <Input
-                placeholder="Search SKU, name, barcode..."
+                placeholder="Search name or SKU..."
                 className="h-8 w-56 pl-8 text-xs"
                 value={search}
                 onChange={(e) => {
@@ -276,7 +210,6 @@ export default function ProductsPage() {
                   <tr>
                     <th className="py-2 pr-4 font-medium">SKU</th>
                     <th className="py-2 pr-4 font-medium">Name</th>
-                    <th className="py-2 pr-4 font-medium">Barcode</th>
                     <th className="py-2 pr-4 font-medium">Category</th>
                     <th className="py-2 pr-4 font-medium">In warehouse</th>
                     <th className="py-2 font-medium">Actions</th>
@@ -308,16 +241,6 @@ export default function ProductsPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="py-2.5 pr-4 font-mono text-xs text-slate-500">
-                        {p.barcode ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Barcode className="h-3.5 w-3.5" />
-                            {p.barcode}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
                       <td className="py-2.5 pr-4 text-slate-600">{p.category?.name ?? "—"}</td>
                       <td className="py-2.5 pr-4">
                         {p.totalStock > 0 ? (
@@ -333,15 +256,6 @@ export default function ProductsPage() {
                         )}
                       </td>
                       <td className="whitespace-nowrap py-2.5">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setLabel(p)}
-                          aria-label={`Print label for ${p.sku}`}
-                          title="Print barcode label"
-                        >
-                          <Printer className="h-3.5 w-3.5 text-slate-500" />
-                        </Button>
                         {p.inventory.find((i) => i.quantity > 0) && (
                           <Link
                             href={`/warehouses?warehouse=${p.inventory.find((i) => i.quantity > 0)!.location.warehouse.id}&find=${encodeURIComponent(p.sku)}`}
@@ -387,7 +301,6 @@ export default function ProductsPage() {
           )}
         </CardContent>
       </Card>
-      {label && <BarcodeLabel product={label} onClose={() => setLabel(null)} />}
     </div>
   );
 }

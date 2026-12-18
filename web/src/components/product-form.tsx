@@ -6,7 +6,6 @@ import { Camera, X } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { LabelProduct } from "@/components/barcode-label";
 
 const SELECT = "h-9 w-full rounded-md border border-input bg-card px-3 text-sm";
 const PHOTO_SIDE = 800;
@@ -40,7 +39,7 @@ export function ProductForm({
   onCreated,
 }: {
   categories: Array<{ id: string; name: string }>;
-  onCreated: (product: LabelProduct) => void;
+  onCreated: () => void;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -51,12 +50,11 @@ export function ProductForm({
   const [categoryId, setCategoryId] = useState("");
   const [uom, setUom] = useState("UNIT");
   const [sku, setSku] = useState("");
-  const [barcode, setBarcode] = useState("");
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   const create = useMutation({
     mutationFn: () =>
-      apiFetch<{ product: LabelProduct }>("/api/products", {
+      apiFetch("/api/products", {
         method: "POST",
         body: JSON.stringify({
           name,
@@ -65,12 +63,11 @@ export function ProductForm({
           weightUnit: weightUnit.trim() || undefined,
           photo: photo ?? undefined,
           sku: sku || undefined,
-          barcode,
           categoryId,
           unitOfMeasure: uom || "UNIT",
         }),
       }),
-    onSuccess: ({ product }) => onCreated(product),
+    onSuccess: onCreated,
     onError: () => {},
   });
 
@@ -196,13 +193,10 @@ export function ProductForm({
         <Field label="SKU (blank = automatic)">
           <Input value={sku} onChange={(e) => setSku(e.target.value)} />
         </Field>
-        <Field label="Barcode (blank = generate)">
-          <Input value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-        </Field>
       </div>
 
       <Button type="submit" disabled={create.isPending}>
-        {create.isPending ? "Saving..." : "Save product & make barcode"}
+        {create.isPending ? "Saving..." : "Save product"}
       </Button>
       {create.error && <p className="text-xs text-red-600">{create.error.message}</p>}
     </form>

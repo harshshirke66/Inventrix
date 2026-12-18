@@ -33,6 +33,10 @@ function label(box: BoxRow, name: string, unit: string): string {
   return holder.innerHTML;
 }
 
+function draw(svg: SVGSVGElement | null, code: string) {
+  if (svg) JsBarcode(svg, code, { format: "CODE128", height: 40, width: 1.5, fontSize: 14, margin: 2 });
+}
+
 /** The boxes of a product: freshly made ones when given, otherwise all still in stock. */
 export function BoxLabels({
   product,
@@ -70,7 +74,7 @@ export function BoxLabels({
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
-              {created ? `${boxes.length} new box codes` : "Boxes in stock"}
+              {created ? `${boxes.length} new box barcodes` : "Boxes in stock"}
             </h2>
             <p className="text-xs text-slate-500">{product.name}</p>
           </div>
@@ -84,13 +88,13 @@ export function BoxLabels({
           <p className="text-xs text-slate-500">
             {isLoading
               ? "Loading..."
-              : "No box codes yet. While adding stock, fill in how much is in one packet."}
+              : "No box barcodes yet. They are made when stock is added."}
           </p>
         ) : (
           <ul className="min-h-0 divide-y overflow-y-auto text-xs">
             {boxes.map((box) => (
               <li key={box.code} className="flex items-center justify-between gap-2 py-1.5">
-                <span className="font-mono">{box.code}</span>
+                <svg ref={(el) => draw(el, box.code)} className="max-w-[55%]" aria-label={box.code} />
                 <span className="ml-auto tabular-nums text-slate-600">
                   {box.quantity} {product.unitOfMeasure}
                   {box.location ? ` • ${box.location.warehouse.code} / ${box.location.code}` : ""}

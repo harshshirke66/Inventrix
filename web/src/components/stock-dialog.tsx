@@ -158,7 +158,10 @@ export function StockDialog({
   );
   const base = unitOpen ? unit : product.unitOfMeasure;
   const amount = quantity ? toBaseQuantity(Number(quantity), unit, base) : null;
-  const [pack, setPack] = useState("");
+  // Counted goods are one to a box unless said otherwise; weighed goods have to be told.
+  const counted = unitsFor(base).length === 1;
+  const [packText, setPack] = useState<string | null>(null);
+  const pack = packText ?? (counted ? "1" : "");
   const packSize = action === "INWARD" && pack ? toBaseQuantity(Number(pack), unit, base) : null;
   const boxCount = amount && packSize ? Math.ceil(amount / packSize) : 0;
   const [reason, setReason] = useState("");
@@ -305,18 +308,19 @@ export function StockDialog({
         )}
 
         {action === "INWARD" && (
-          <Field label={`In one packet / box, in ${unit} (optional)`}>
+          <Field label={`How much is in one box / packet (${unit})`}>
             <Input
               type="number"
+              required
               min={0}
               step="any"
-              placeholder="Fill to give every box its own code"
+              placeholder="e.g. 50"
               value={pack}
               onChange={(e) => setPack(e.target.value)}
             />
             {boxCount > 0 && boxCount <= 500 && (
               <span className="block font-normal text-slate-500">
-                {boxCount} box codes will be made.
+                {boxCount} {boxCount === 1 ? "barcode" : "different barcodes"} will be made.
               </span>
             )}
           </Field>
