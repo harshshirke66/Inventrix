@@ -175,7 +175,8 @@ def _call_llm_json(system_prompt: str, user_prompt: str) -> tuple[str, str] | No
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": "llama-3.3-70b-versatile",
+                    "model": settings.groq_text_model,
+                    "reasoning_effort": "low",
                     "temperature": 0.2,
                     "response_format": {"type": "json_object"},
                     "messages": [
@@ -186,7 +187,7 @@ def _call_llm_json(system_prompt: str, user_prompt: str) -> tuple[str, str] | No
                 timeout=15.0,
             )
             res.raise_for_status()
-            return res.json()["choices"][0]["message"]["content"], "groq/llama-3.3-70b-versatile"
+            return res.json()["choices"][0]["message"]["content"], f"groq/{settings.groq_text_model}"
         except Exception:
             pass
 
