@@ -26,7 +26,10 @@ interface ProductItem {
   imageUrl: string | null;
   weight: number | null;
   weightUnit: string;
-  inventory: Array<{ quantity: number; location: { code: string; warehouse: { id: string } } }>;
+  inventory: Array<{
+    quantity: number;
+    location: { code: string; warehouse: { id: string; code: string } };
+  }>;
   unitOfMeasure: string;
   minStockLevel: number;
   reorderQuantity: number;
@@ -37,12 +40,21 @@ interface ProductItem {
   category: { id: string; name: string } | null;
 }
 
+function stockByWarehouse(product: ProductItem): Array<[string, number]> {
+  const totals = new Map<string, number>();
+  for (const { quantity, location } of product.inventory) {
+    if (quantity > 0) {
+      totals.set(location.warehouse.code, (totals.get(location.warehouse.code) ?? 0) + quantity);
+    }
+  }
+  return [...totals];
+}
+
 export default function ProductsPage() {
   const queryClient = useQueryClient();
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [barcodeQuery, setBarcodeQuery] = useState("");
   const [barcodeResult, setBarcodeResult] = useState<ProductItem | null>(null);
@@ -57,12 +69,11 @@ export default function ProductsPage() {
   });
 
   const { data: productsData, isLoading } = useQuery({
-    queryKey: ["products", search, categoryFilter, lowStockOnly, page],
+    queryKey: ["products", search, categoryFilter, page],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page) });
       if (search) params.set("search", search);
       if (categoryFilter) params.set("categoryId", categoryFilter);
-      if (lowStockOnly) params.set("lowStockOnly", "true");
       return apiFetch<{ products: ProductItem[]; pagination: { totalPages: number } }>(
         `/api/products?${params.toString()}`
       );
@@ -108,7 +119,7 @@ export default function ProductsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Product Catalog"
-        description="Manage SKUs, barcodes, categories, and replenishment thresholds."
+        description="Your product catalogue: what you handle and which warehouse holds it."
         actions={
           <Button onClick={() => setShowCreateForm((v) => !v)} size="sm">
             {showCreateForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
@@ -247,16 +258,6 @@ export default function ProductsPage() {
                 </option>
               ))}
             </select>
-            <Button
-              variant={lowStockOnly ? "primary" : "outline"}
-              size="sm"
-              onClick={() => {
-              setLowStockOnly((v) => !v);
-              setPage(1);
-            }}
-            >
-              Low Stock Only
-            </Button>
           </div>
         </CardHeader>
         <CardContent>
@@ -277,8 +278,7 @@ export default function ProductsPage() {
                     <th className="py-2 pr-4 font-medium">Name</th>
                     <th className="py-2 pr-4 font-medium">Barcode</th>
                     <th className="py-2 pr-4 font-medium">Category</th>
-                    <th className="py-2 pr-4 font-medium">Available / Min</th>
-                    <th className="py-2 pr-4 font-medium">Status</th>
+                    <th className="py-2 pr-4 font-medium">In warehouse</th>
                     <th className="py-2 font-medium">Actions</th>
                   </tr>
                 </thead>
@@ -319,16 +319,17 @@ export default function ProductsPage() {
                         )}
                       </td>
                       <td className="py-2.5 pr-4 text-slate-600">{p.category?.name ?? "—"}</td>
-                      <td className="py-2.5 pr-4 tabular-nums text-slate-700">
-                        {p.availableStock} / {p.minStockLevel} {p.unitOfMeasure}
-                      </td>
                       <td className="py-2.5 pr-4">
-                        {p.isOutOfStock ? (
-                          <Badge variant="destructive">Out of Stock</Badge>
-                        ) : p.isLowStock ? (
-                          <Badge variant="warning">Low Stock</Badge>
+                        {p.totalStock > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {stockByWarehouse(p).map(([code, qty]) => (
+                              <Badge key={code} variant="outline">
+                                {code}: {qty} {p.unitOfMeasure}
+                              </Badge>
+                            ))}
+                          </div>
                         ) : (
-                          <Badge variant="success">Healthy</Badge>
+                          <span className="text-xs text-slate-400">Not in any warehouse</span>
                         )}
                       </td>
                       <td className="whitespace-nowrap py-2.5">

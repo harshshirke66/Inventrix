@@ -68,6 +68,8 @@ export default function InventoryPage() {
   const [toLocationId, setToLocationId] = useState("");
   const [quantity, setQuantity] = useState("10");
   const [reason, setReason] = useState("");
+  const [minStock, setMinStock] = useState("");
+  const [reorderQty, setReorderQty] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const { data: productsData } = useQuery({
@@ -109,11 +111,19 @@ export default function InventoryPage() {
             ? { fromLocationId, toLocationId }
             : { locationId }),
           reason: reason || undefined,
+          ...(opType === "INWARD"
+            ? {
+                minStockLevel: minStock ? Number(minStock) : undefined,
+                reorderQuantity: reorderQty ? Number(reorderQty) : undefined,
+              }
+            : {}),
         }),
       }),
     onSuccess: () => {
       setError(null);
       setReason("");
+      setMinStock("");
+      setReorderQty("");
       void queryClient.invalidateQueries({ queryKey: ["inventory"] });
       void queryClient.invalidateQueries({ queryKey: ["inventory-transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
@@ -259,6 +269,27 @@ export default function InventoryPage() {
               onChange={(e) => setReason(e.target.value)}
               className={opType === "TRANSFER" ? "" : "sm:col-span-2"}
             />
+
+            {opType === "INWARD" && (
+              <>
+                <Input
+                  type="number"
+                  min={0}
+                  placeholder="Min stock alert (optional)"
+                  aria-label="Minimum stock before an alert"
+                  value={minStock}
+                  onChange={(e) => setMinStock(e.target.value)}
+                />
+                <Input
+                  type="number"
+                  min={1}
+                  placeholder="Reorder quantity (optional)"
+                  aria-label="Quantity to reorder"
+                  value={reorderQty}
+                  onChange={(e) => setReorderQty(e.target.value)}
+                />
+              </>
+            )}
 
             <div className="sm:col-span-3">
               <Button type="submit" disabled={submitOperation.isPending}>

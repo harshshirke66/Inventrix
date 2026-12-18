@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Camera, X } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -52,30 +52,7 @@ export function ProductForm({
   const [uom, setUom] = useState("UNIT");
   const [sku, setSku] = useState("");
   const [barcode, setBarcode] = useState("");
-  const [minStock, setMinStock] = useState("10");
-  const [reorderQty, setReorderQty] = useState("50");
-  const [warehouseId, setWarehouseId] = useState("");
-  const [locationId, setLocationId] = useState("");
-  const [quantity, setQuantity] = useState("");
   const [photoError, setPhotoError] = useState<string | null>(null);
-
-  const { data: warehouses } = useQuery({
-    queryKey: ["warehouses"],
-    queryFn: () =>
-      apiFetch<{ warehouses: Array<{ id: string; code: string; name: string }> }>("/api/warehouses"),
-  });
-  const { data: bins } = useQuery({
-    queryKey: ["warehouse-locations", warehouseId],
-    enabled: Boolean(warehouseId),
-    queryFn: () =>
-      apiFetch<{ locations: Array<{ id: string; code: string; availableCapacity: number }> }>(
-        `/api/warehouses/${warehouseId}/locations`
-      ),
-  });
-  // Emptiest bins first, so the top suggestion always has room.
-  const sorted = [...(bins?.locations ?? [])].sort(
-    (a, b) => b.availableCapacity - a.availableCapacity || a.code.localeCompare(b.code)
-  );
 
   const create = useMutation({
     mutationFn: () =>
@@ -84,19 +61,13 @@ export function ProductForm({
         body: JSON.stringify({
           name,
           description: description || undefined,
-          weight: weight ? Number(weight) : undefined,
+          weight: Number(weight) > 0 ? Number(weight) : undefined,
           weightUnit: weightUnit.trim() || undefined,
           photo: photo ?? undefined,
           sku: sku || undefined,
           barcode,
           categoryId,
           unitOfMeasure: uom || "UNIT",
-          minStockLevel: Number(minStock),
-          reorderQuantity: Number(reorderQty),
-          stock:
-            locationId && Number(quantity) > 0
-              ? { locationId, quantity: Number(quantity) }
-              : undefined,
         }),
       }),
     onSuccess: ({ product }) => onCreated(product),
@@ -173,13 +144,15 @@ export function ProductForm({
           <div className="flex gap-2">
             <Input
               type="number"
+              className="min-w-0 flex-1"
+              placeholder="e.g. 500"
               min={0}
               step="any"
               value={weight}
               onChange={(e) => setWeight(e.target.value)}
             />
             <select
-              className={`${SELECT} w-24 shrink-0`}
+              className="h-9 w-24 shrink-0 rounded-md border border-input bg-card px-2 text-sm"
               aria-label="Weight or volume unit"
               value={customUnit ? "custom" : weightUnit}
               onChange={(e) => {
@@ -226,61 +199,7 @@ export function ProductForm({
         <Field label="Barcode (blank = generate)">
           <Input value={barcode} onChange={(e) => setBarcode(e.target.value)} />
         </Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Min stock">
-            <Input type="number" min={0} value={minStock} onChange={(e) => setMinStock(e.target.value)} />
-          </Field>
-          <Field label="Reorder qty">
-            <Input type="number" min={1} value={reorderQty} onChange={(e) => setReorderQty(e.target.value)} />
-          </Field>
-        </div>
       </div>
-
-      <fieldset className="grid gap-3 rounded-md border p-3 sm:grid-cols-3">
-        <legend className="px-1 text-xs font-semibold text-slate-700">Opening stock (optional)</legend>
-        <Field label="Warehouse">
-          <select
-            className={SELECT}
-            value={warehouseId}
-            onChange={(e) => {
-              setWarehouseId(e.target.value);
-              setLocationId("");
-            }}
-          >
-            <option value="">None</option>
-            {warehouses?.warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.code} — {w.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Bin (emptiest first)">
-          <select
-            className={SELECT}
-            value={locationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            disabled={!warehouseId}
-            required={Number(quantity) > 0}
-          >
-            <option value="">Select bin...</option>
-            {sorted.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.code} ({b.availableCapacity} free)
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Quantity">
-          <Input
-            type="number"
-            min={0}
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            required={Boolean(locationId)}
-          />
-        </Field>
-      </fieldset>
 
       <Button type="submit" disabled={create.isPending}>
         {create.isPending ? "Saving..." : "Save product & make barcode"}

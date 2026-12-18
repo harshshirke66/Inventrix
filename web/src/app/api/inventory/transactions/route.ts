@@ -15,6 +15,8 @@ const stockOperationSchema = z.object({
   reason: z.string().trim().max(300).optional(),
   referenceType: z.string().trim().max(60).optional(),
   referenceId: z.string().trim().max(100).optional(),
+  minStockLevel: z.number().int().min(0).optional(),
+  reorderQuantity: z.number().int().min(1).optional(),
 });
 
 export async function GET(request: Request) {
@@ -48,6 +50,10 @@ export async function POST(request: Request) {
     const session = await requireAuth(request, "inventory:write");
     const body = await request.json();
     const parsed = stockOperationSchema.parse(body);
+    // Thresholds belong to the product, so changing them needs that permission too.
+    if (parsed.minStockLevel !== undefined || parsed.reorderQuantity !== undefined) {
+      await requireAuth(request, "products:write");
+    }
 
     const result = await executeStockOperation({
       operationId: parsed.operationId ?? randomUUID(),
@@ -62,6 +68,8 @@ export async function POST(request: Request) {
       referenceId: parsed.referenceId,
       performedById: session.sub,
       orgId: session.orgId,
+      minStockLevel: parsed.minStockLevel,
+      reorderQuantity: parsed.reorderQuantity,
     });
 
     return apiSuccess(result, result.idempotentReplay ? 200 : 201);

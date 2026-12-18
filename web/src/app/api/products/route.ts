@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
-import { applyStockOperation, InventoryError } from "@/lib/inventory-service";
 import { generateBarcode, generateSku } from "@/lib/product-codes";
 
 const createProductSchema = z.object({
@@ -14,7 +13,6 @@ const createProductSchema = z.object({
     .max(1_000_000)
     .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/)
     .optional(),
-  stock: z.object({ locationId: z.string().min(1), quantity: z.number().int().min(1) }).optional(),
   barcode: z.string().trim().min(3).max(80).optional().or(z.literal("")),
   name: z.string().trim().min(2).max(160),
   description: z.string().trim().max(1000).optional(),
@@ -153,7 +151,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // One transaction, so a bad bin never leaves a half-added product behind.
+    // One transaction, so a failed photo never leaves a half-added product behind.
     const product = await prisma.$transaction(async (tx) => {
       const created = await tx.product.create({
         data: {
@@ -181,18 +179,6 @@ export async function POST(request: Request) {
           },
         });
       }
-      if (parsed.stock) {
-        await applyStockOperation(tx, {
-          operationId: `opening-${created.id}`,
-          productId: created.id,
-          type: "INWARD",
-          quantity: parsed.stock.quantity,
-          locationId: parsed.stock.locationId,
-          reason: "Opening stock",
-          performedById: session.sub,
-          orgId: session.orgId,
-        });
-      }
       return tx.product.update({
         where: { id: created.id },
         data: parsed.photo ? { imageUrl: `/api/products/${created.id}/photo` } : {},
@@ -212,9 +198,6 @@ export async function POST(request: Request) {
 
     return apiSuccess({ product }, 201);
   } catch (error) {
-    if (error instanceof InventoryError) {
-      return apiError(error.message, error.statusCode);
-    }
     return handleApiError(error);
   }
 }

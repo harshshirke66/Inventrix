@@ -58,10 +58,12 @@ export async function GET(request: Request) {
       const reserved = p.inventory.reduce((s, i) => s + i.reservedQuantity, 0);
       const available = qty - reserved;
       totalUnits += qty;
-      if (available <= 0) {
+      // A catalogue entry that was never stocked is not running out.
+      const stocked = p.inventory.length > 0;
+      if (stocked && available <= 0) {
         outOfStockCount += 1;
       }
-      if (available <= p.minStockLevel) {
+      if (stocked && available <= p.minStockLevel) {
         lowStockCount += 1;
       }
       const catName = p.category?.name ?? "Uncategorized";

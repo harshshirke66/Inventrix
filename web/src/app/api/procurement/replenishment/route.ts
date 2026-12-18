@@ -75,6 +75,7 @@ export async function POST(request: Request) {
 
     const createdOrUpdated = [];
     for (const p of products) {
+      if (!p.inventory.length) continue;
       const total = p.inventory.reduce((s, i) => s + i.quantity, 0);
       const reserved = p.inventory.reduce((s, i) => s + i.reservedQuantity, 0);
       const available = total - reserved;

@@ -16,6 +16,9 @@ export interface StockOperationInput {
   referenceId?: string;
   performedById: string;
   orgId: string;
+  /** Alert thresholds to save on the product along with this movement. */
+  minStockLevel?: number;
+  reorderQuantity?: number;
 }
 
 export class InventoryError extends Error {
@@ -94,6 +97,13 @@ export async function applyStockOperation(
   });
   if (!product || product.isArchived) {
     throw new InventoryError("Product not found or archived", 404);
+  }
+  if (input.minStockLevel !== undefined || input.reorderQuantity !== undefined) {
+    await tx.product.update({
+      where: { id: product.id },
+      data: { minStockLevel: input.minStockLevel, reorderQuantity: input.reorderQuantity },
+    });
+    product.minStockLevel = input.minStockLevel ?? product.minStockLevel;
   }
 
   if (input.type === "TRANSFER") {
