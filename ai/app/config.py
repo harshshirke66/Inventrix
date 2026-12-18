@@ -8,16 +8,6 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     gemini_api_key: str = ""
     voice_provider: str = "simulator"
-    twilio_account_sid: str = ""
-    twilio_auth_token: str = ""
-    twilio_phone_number: str = ""
-    exotel_api_key: str = ""
-    exotel_api_token: str = ""
-    exotel_sid: str = ""
-    exotel_subdomain: str = "api.exotel.com"
-    exotel_caller_id: str = ""
-    exotel_app_id: str = ""
-    public_ai_url: str = ""
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

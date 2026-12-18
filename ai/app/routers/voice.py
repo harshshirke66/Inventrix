@@ -1,19 +1,22 @@
 import json
 from datetime import datetime, timezone
-from xml.sax.saxutils import escape
 import httpx
-from fastapi import APIRouter, Depends, Form, HTTPException, Response
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.main import verify_internal_key
 
-router = APIRouter(prefix="/voice", tags=["voice-procurement"])
+router = APIRouter(
+    prefix="/voice",
+    tags=["voice-procurement"],
+    dependencies=[Depends(verify_internal_key)],
+)
 
 
 class SupplierCallRequest(BaseModel):
     supplier_name: str
-    phone_number: str
+    phone_number: str = ""
     product_name: str
     product_sku: str
     requested_qty: int = Field(ge=1)
@@ -49,22 +52,38 @@ class CallResponse(BaseModel):
     ai_model: str
     is_simulated: bool
     status: str
-    external_call_sid: str | None = None
     duration_seconds: int
     turns: list[TranscriptTurn]
     raw_text: str
     quotation: ExtractedQuotation
 
 
+class LiveTurnRequest(BaseModel):
+    supplier_name: str
+    product_name: str
+    product_sku: str
+    requested_qty: int = Field(ge=1)
+    call_purpose: str = "PURCHASE_QUOTE"
+    po_number: str | None = None
+    history: list[TranscriptTurn] = Field(default_factory=list)
+    supplier_utterance: str
+
+
+class LiveTurnResponse(BaseModel):
+    ai_reply: str
+    is_complete: bool
+    ai_model: str
+    quotation: ExtractedQuotation | None = None
+
+
 def _build_simulation_prompt(req: SupplierCallRequest) -> str:
     if req.call_purpose == "DELIVERY_FOLLOWUP":
         return f"""
-You are simulating a realistic B2B delivery follow-up phone call between an AI Procurement Assistant (INVENTRIX) and a Supplier ({req.supplier_name}).
+You are simulating a realistic B2B delivery follow-up call between an AI Procurement Assistant (INVENTRIX) and a Supplier ({req.supplier_name}).
 Purchase Order: {req.po_number or 'PO-ACTIVE'}
 Product: {req.product_name} (SKU: {req.product_sku}), Ordered Qty: {req.requested_qty}.
-Ask when the shipment will arrive, whether it has been dispatched, and if there are any delays.
 
-Return ONLY valid JSON with:
+Return ONLY valid JSON:
 {{
   "turns": [
     {{"speaker": "AI_AGENT", "text": "..."}},
@@ -77,7 +96,7 @@ Return ONLY valid JSON with:
     "unit_price": {req.reference_unit_price or 0},
     "currency": "USD",
     "moq": 1,
-    "delivery_days": <int remaining days until arrival>,
+    "delivery_days": <int remaining days>,
     "additional_charges": 0.0,
     "validity_days": 7,
     "call_outcome": "IN_TRANSIT"
@@ -85,12 +104,12 @@ Return ONLY valid JSON with:
 }}
 """
     return f"""
-You are simulating a realistic B2B procurement phone call between an AI Procurement Assistant (INVENTRIX) and a Supplier ({req.supplier_name}).
+You are simulating a realistic B2B procurement call between an AI Procurement Assistant (INVENTRIX) and a Supplier ({req.supplier_name}).
 Product: {req.product_name} (SKU: {req.product_sku})
 Requested quantity: {req.requested_qty}
 Reference catalog price: {req.reference_unit_price or 'unknown'} USD, Reference MOQ: {req.reference_moq}, Reference lead time: {req.reference_lead_days} days.
 
-Return ONLY valid JSON with:
+Return ONLY valid JSON:
 {{
   "turns": [
     {{"speaker": "AI_AGENT", "text": "..."}},
@@ -146,54 +165,47 @@ def _parse_ai_call_json(raw: str, req: SupplierCallRequest, model_label: str) ->
     )
 
 
-def _try_groq_simulation(req: SupplierCallRequest) -> CallResponse | None:
-    if not settings.groq_api_key:
-        return None
-    try:
-        res = httpx.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {settings.groq_api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": "llama-3.3-70b-versatile",
-                "temperature": 0.2,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "You output strictly valid JSON for B2B supplier call transcripts and structured quotations.",
-                    },
-                    {"role": "user", "content": _build_simulation_prompt(req)},
-                ],
-            },
-            timeout=15.0,
-        )
-        res.raise_for_status()
-        content = res.json()["choices"][0]["message"]["content"]
-        return _parse_ai_call_json(content, req, "groq/llama-3.3-70b-versatile")
-    except Exception:
-        return None
+def _call_llm_json(system_prompt: str, user_prompt: str) -> tuple[str, str] | None:
+    if settings.groq_api_key:
+        try:
+            res = httpx.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {settings.groq_api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": "llama-3.3-70b-versatile",
+                    "temperature": 0.2,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                },
+                timeout=15.0,
+            )
+            res.raise_for_status()
+            return res.json()["choices"][0]["message"]["content"], "groq/llama-3.3-70b-versatile"
+        except Exception:
+            pass
 
+    if settings.gemini_api_key:
+        try:
+            res = httpx.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={settings.gemini_api_key}",
+                json={
+                    "contents": [{"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}],
+                    "generationConfig": {"temperature": 0.2},
+                },
+                timeout=15.0,
+            )
+            res.raise_for_status()
+            return res.json()["candidates"][0]["content"]["parts"][0]["text"], "gemini/gemini-2.0-flash"
+        except Exception:
+            pass
 
-def _try_gemini_simulation(req: SupplierCallRequest) -> CallResponse | None:
-    if not settings.gemini_api_key:
-        return None
-    try:
-        res = httpx.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={settings.gemini_api_key}",
-            json={
-                "contents": [{"parts": [{"text": _build_simulation_prompt(req)}]}],
-                "generationConfig": {"temperature": 0.2},
-            },
-            timeout=15.0,
-        )
-        res.raise_for_status()
-        text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return _parse_ai_call_json(text, req, "gemini/gemini-2.0-flash")
-    except Exception:
-        return None
+    return None
 
 
 def _build_deterministic_simulation(req: SupplierCallRequest) -> CallResponse:
@@ -289,248 +301,102 @@ def _build_deterministic_simulation(req: SupplierCallRequest) -> CallResponse:
     )
 
 
-@router.post(
-    "/initiate-call",
-    response_model=CallResponse,
-    dependencies=[Depends(verify_internal_key)],
-)
+@router.post("/initiate-call", response_model=CallResponse)
 def initiate_supplier_call(payload: SupplierCallRequest) -> CallResponse:
-    provider = settings.voice_provider.lower()
-    if provider == "twilio":
-        if not (
-            settings.twilio_account_sid
-            and settings.twilio_auth_token
-            and settings.twilio_phone_number
-            and settings.public_ai_url
-        ):
-            raise HTTPException(
-                status_code=501,
-                detail="Twilio credentials or PUBLIC_AI_URL not configured.",
-            )
-        twiml_url = (
-            f"{settings.public_ai_url.rstrip('/')}/voice/twilio/twiml"
-            f"?product={payload.product_name}&sku={payload.product_sku}"
-            f"&qty={payload.requested_qty}&purpose={payload.call_purpose}&po={payload.po_number or ''}"
-        )
-        res = httpx.post(
-            f"https://api.twilio.com/2010-04-01/Accounts/{settings.twilio_account_sid}/Calls.json",
-            auth=(settings.twilio_account_sid, settings.twilio_auth_token),
-            data={
-                "To": payload.phone_number,
-                "From": settings.twilio_phone_number,
-                "Url": twiml_url,
-            },
-            timeout=15.0,
-        )
-        if res.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Twilio error: {res.text}")
-        call_sid = res.json().get("sid")
-        now = datetime.now(timezone.utc).isoformat()
-        return CallResponse(
-            provider="twilio",
-            ai_model="groq" if settings.groq_api_key else "gemini",
-            is_simulated=False,
-            status="IN_PROGRESS",
-            external_call_sid=call_sid,
-            duration_seconds=0,
-            turns=[
-                TranscriptTurn(
-                    speaker="SYSTEM",
-                    text=f"Live Twilio call initiated to {payload.phone_number} (SID: {call_sid})",
-                    timestamp=now,
-                )
-            ],
-            raw_text=f"Live call initiated: {call_sid}",
-            quotation=ExtractedQuotation(
-                supplier_name=payload.supplier_name,
-                product_sku=payload.product_sku,
-                available_qty=0,
-                unit_price=0.0,
-                moq=1,
-                delivery_days=0,
-                call_outcome="IN_PROGRESS",
-            ),
-        )
-
-    if provider == "exotel":
-        if not (
-            settings.exotel_api_key
-            and settings.exotel_api_token
-            and settings.exotel_sid
-            and settings.exotel_caller_id
-            and settings.exotel_app_id
-        ):
-            raise HTTPException(
-                status_code=501,
-                detail="Exotel credentials or EXOTEL_APP_ID not configured.",
-            )
-        flow_url = f"http://my.exotel.com/{settings.exotel_sid}/exoml/start_voice/{settings.exotel_app_id}"
-        endpoint = f"https://{settings.exotel_subdomain}/v1/Accounts/{settings.exotel_sid}/Calls/connect.json"
-        form_data = {
-            "From": payload.phone_number,
-            "CallerId": settings.exotel_caller_id.replace("-", ""),
-            "Url": flow_url,
-            "CustomField": f"sku={payload.product_sku}|qty={payload.requested_qty}|purpose={payload.call_purpose}",
-        }
-        if settings.public_ai_url:
-            form_data["StatusCallback"] = f"{settings.public_ai_url.rstrip('/')}/voice/exotel/status"
-
-        res = httpx.post(
-            endpoint,
-            auth=(settings.exotel_api_key, settings.exotel_api_token),
-            data=form_data,
-            timeout=15.0,
-        )
-        if res.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Exotel error: {res.text}")
-        call_data = res.json().get("Call", {})
-        call_sid = call_data.get("Sid")
-        now = datetime.now(timezone.utc).isoformat()
-        return CallResponse(
-            provider="exotel",
-            ai_model="groq" if settings.groq_api_key else "gemini",
-            is_simulated=False,
-            status="IN_PROGRESS",
-            external_call_sid=call_sid,
-            duration_seconds=0,
-            turns=[
-                TranscriptTurn(
-                    speaker="SYSTEM",
-                    text=f"Live Exotel call initiated to {payload.phone_number} (SID: {call_sid})",
-                    timestamp=now,
-                )
-            ],
-            raw_text=f"Live Exotel call initiated: {call_sid}",
-            quotation=ExtractedQuotation(
-                supplier_name=payload.supplier_name,
-                product_sku=payload.product_sku,
-                available_qty=0,
-                unit_price=0.0,
-                moq=1,
-                delivery_days=0,
-                call_outcome="IN_PROGRESS",
-            ),
-        )
-
-    # Simulator mode: prefer Groq (fast), then Gemini, then deterministic fallback
-    for runner in (_try_groq_simulation, _try_gemini_simulation):
-        result = runner(payload)
-        if result is not None:
-            return result
+    llm_res = _call_llm_json(
+        "You output strictly valid JSON for B2B supplier call transcripts and structured quotations.",
+        _build_simulation_prompt(payload),
+    )
+    if llm_res is not None:
+        raw_json, model_label = llm_res
+        try:
+            return _parse_ai_call_json(raw_json, payload, model_label)
+        except Exception:
+            pass
     return _build_deterministic_simulation(payload)
 
 
-@router.post("/twilio/twiml")
-def twilio_opening_twiml(
-    product: str = "warehouse inventory",
-    sku: str = "SKU",
-    qty: int = 50,
-    purpose: str = "PURCHASE_QUOTE",
-    po: str = "",
-) -> Response:
-    if purpose == "DELIVERY_FOLLOWUP":
-        greeting = escape(
-            f"Hello, this is INVENTRIX, an automated procurement assistant, following up on "
-            f"Purchase Order {po or 'on file'} for {qty} units of {product}, SKU {sku}. "
-            f"Could you please confirm if the shipment has been dispatched and when it will arrive?"
-        )
-    else:
-        greeting = escape(
-            f"Hello, this is INVENTRIX, an automated procurement assistant. "
-            f"We are looking to order {qty} units of {product}, SKU {sku}. "
-            f"Could you please state your available quantity, unit price, minimum order quantity, and delivery timeline?"
-        )
-    action_url = escape(f"{settings.public_ai_url.rstrip('/')}/voice/twilio/respond?purpose={purpose}")
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        "<Response>"
-        f'<Gather input="speech" action="{action_url}" method="POST" speechTimeout="auto">'
-        f"<Say>{greeting}</Say>"
-        "</Gather>"
-        "<Say>We did not receive a response. Goodbye.</Say>"
-        "</Response>"
+@router.post("/live-turn", response_model=LiveTurnResponse)
+def process_live_voice_turn(payload: LiveTurnRequest) -> LiveTurnResponse:
+    transcript_lines = "\n".join(f"[{t.speaker}] {t.text}" for t in payload.history)
+    user_prompt = f"""
+Supplier: {payload.supplier_name}
+Product: {payload.product_name} (SKU: {payload.product_sku})
+Requested Qty: {payload.requested_qty}
+Call Purpose: {payload.call_purpose} (PO: {payload.po_number or 'N/A'})
+
+Conversation so far:
+{transcript_lines}
+[SUPPLIER] {payload.supplier_utterance}
+
+Decide your next spoken response (under 30 words, natural phone tone).
+If you have enough info (quantity, unit price, delivery days; or dispatch status/ETA for follow-up), set is_complete=true and fill quotation JSON; otherwise set is_complete=false and ask for the missing details.
+
+Return ONLY valid JSON:
+{{
+  "ai_reply": "...",
+  "is_complete": true/false,
+  "quotation": null or {{
+    "available_qty": <int>,
+    "unit_price": <float>,
+    "currency": "USD",
+    "moq": <int>,
+    "delivery_days": <int>,
+    "additional_charges": <float>,
+    "validity_days": 7,
+    "call_outcome": "QUOTED"
+  }}
+}}
+"""
+    llm_res = _call_llm_json(
+        "You are INVENTRIX, a polite B2B procurement voice agent. Output strictly valid JSON.",
+        user_prompt,
     )
-    return Response(content=xml, media_type="application/xml")
-
-
-@router.post("/twilio/respond")
-def twilio_speech_respond(SpeechResult: str = Form(default="")) -> Response:
-    reply_text = "Thank you for providing those quotation details. Our procurement manager will review and send the purchase order shortly. Goodbye."
-    if settings.groq_api_key and SpeechResult:
+    if llm_res is not None:
+        raw_json, model_label = llm_res
         try:
-            res = httpx.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={"Authorization": f"Bearer {settings.groq_api_key}"},
-                json={
-                    "model": "llama-3.3-70b-versatile",
-                    "temperature": 0.2,
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": "You are a polite B2B procurement voice agent. Keep your reply under 25 words. Confirm if price, quantity, MOQ, and delivery time are clear, or ask for the missing one.",
-                        },
-                        {"role": "user", "content": f"Supplier said: {SpeechResult}"},
-                    ],
-                },
-                timeout=6.0,
+            cleaned = raw_json.strip().strip("`").removeprefix("json").strip()
+            data = json.loads(cleaned)
+            q = data.get("quotation")
+            extracted = (
+                ExtractedQuotation(
+                    supplier_name=payload.supplier_name,
+                    product_sku=payload.product_sku,
+                    available_qty=int(q.get("available_qty", payload.requested_qty)),
+                    unit_price=float(q.get("unit_price", 0)),
+                    currency=str(q.get("currency", "USD")),
+                    moq=int(q.get("moq", 1)),
+                    delivery_days=int(q.get("delivery_days", 7)),
+                    additional_charges=float(q.get("additional_charges", 0.0)),
+                    validity_days=int(q.get("validity_days", 7)),
+                    call_outcome=str(q.get("call_outcome", "QUOTED")),
+                )
+                if q
+                else None
             )
-            if res.is_success:
-                reply_text = res.json()["choices"][0]["message"]["content"].strip()
+            return LiveTurnResponse(
+                ai_reply=str(data["ai_reply"]),
+                is_complete=bool(data.get("is_complete", False)),
+                ai_model=model_label,
+                quotation=extracted,
+            )
         except Exception:
             pass
 
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        "<Response>"
-        f"<Say>{escape(reply_text)}</Say>"
-        "</Response>"
+    return LiveTurnResponse(
+        ai_reply="Thank you for confirming those details. Our procurement manager will review and finalize the order shortly. Goodbye.",
+        is_complete=True,
+        ai_model="deterministic-fallback",
+        quotation=ExtractedQuotation(
+            supplier_name=payload.supplier_name,
+            product_sku=payload.product_sku,
+            available_qty=payload.requested_qty,
+            unit_price=24.5,
+            currency="USD",
+            moq=1,
+            delivery_days=5,
+            additional_charges=0.0,
+            validity_days=7,
+            call_outcome="QUOTED",
+        ),
     )
-    return Response(content=xml, media_type="application/xml")
-
-
-@router.api_route("/exotel/greeting", methods=["GET", "POST"])
-def exotel_dynamic_greeting(
-    CustomField: str = "",
-) -> Response:
-    fields = dict(
-        item.split("=", 1) for item in CustomField.split("|") if "=" in item
-    )
-    sku = fields.get("sku", "inventory item")
-    qty = fields.get("qty", "50")
-    purpose = fields.get("purpose", "PURCHASE_QUOTE")
-
-    if purpose == "DELIVERY_FOLLOWUP":
-        text = (
-            f"Hello, this is INVENTRIX calling regarding your active purchase order for "
-            f"{qty} units of SKU {sku}. Could you confirm the dispatch status and expected delivery date?"
-        )
-    else:
-        text = (
-            f"Hello, this is INVENTRIX, an automated procurement assistant. We are looking to procure "
-            f"{qty} units of SKU {sku}. Could you confirm your available quantity, unit price, "
-            f"minimum order quantity, and delivery timeline?"
-        )
-    return Response(content=text, media_type="text/plain")
-
-
-@router.api_route("/exotel/passthru", methods=["GET", "POST"])
-def exotel_passthru(
-    CallSid: str = "",
-    From: str = "",
-    CustomField: str = "",
-) -> dict[str, object]:
-    return {
-        "ok": True,
-        "call_sid": CallSid,
-        "from": From,
-        "custom_field": CustomField,
-        "message": "INVENTRIX Exotel passthru connected",
-    }
-
-
-@router.post("/exotel/status")
-def exotel_status_callback(
-    CallSid: str = Form(default=""),
-    Status: str = Form(default=""),
-) -> dict[str, object]:
-    return {"ok": True, "call_sid": CallSid, "status": Status}
