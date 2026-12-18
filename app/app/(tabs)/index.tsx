@@ -11,10 +11,18 @@ import {
 } from "../../src/data";
 import { colors } from "../../src/theme";
 import { ActivityRow } from "../../src/activity";
-import { Card, Message, styles, type IconName } from "../../src/ui";
+import { ROLE_LABELS, useAccess } from "../../src/roles";
+import { VendorHome } from "../../src/vendor-home";
+import { Button, Card, Message, styles, type IconName } from "../../src/ui";
 
 export default function Home() {
+  // The same first tab for everyone; a vendor's home is their orders.
+  return useAccess().vendor ? <VendorHome /> : <StaffHome />;
+}
+
+function StaffHome() {
   const { user } = useAuth();
+  const { scan, buying } = useAccess();
   const products = useProducts();
   const movements = useMovements();
   const waiting = useToScan().data?.length;
@@ -55,29 +63,35 @@ export default function Home() {
           {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
         </Text>
         <Text style={[styles.title, { fontSize: 26 }]}>Hello, {user?.name.split(" ")[0]}</Text>
+        <Text style={styles.muted}>{ROLE_LABELS[user?.role ?? ""] ?? user?.role}</Text>
       </View>
       {error && <Message text={error.message} error />}
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push("/scan")}
-        style={{ backgroundColor: colors.navy, borderRadius: 20, padding: 22 }}
-      >
-        <View style={styles.row}>
-          <View style={{ backgroundColor: colors.red, borderRadius: 14, padding: 14 }}>
-            <Ionicons name="barcode-outline" size={30} color="#fff" />
+      {scan && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/scan")}
+          style={{ backgroundColor: colors.navy, borderRadius: 20, padding: 22 }}
+        >
+          <View style={styles.row}>
+            <View style={{ backgroundColor: colors.red, borderRadius: 14, padding: 14 }}>
+              <Ionicons name="barcode-outline" size={30} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#fff", fontSize: 18, fontWeight: "800" }}>Scan a box</Text>
+              <Text style={{ color: "#cbd2e1", fontSize: 13 }}>
+                {waiting
+                  ? `${waiting} box${waiting === 1 ? "" : "es"} waiting to be checked in`
+                  : "Scan it, check it in, shelve it"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#fff" />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: "#fff", fontSize: 18, fontWeight: "800" }}>Scan a box</Text>
-            <Text style={{ color: "#cbd2e1", fontSize: 13 }}>
-              {waiting
-                ? `${waiting} box${waiting === 1 ? "" : "es"} waiting to be checked in`
-                : "Scan it, check it in, shelve it"}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color="#fff" />
-        </View>
-      </Pressable>
+        </Pressable>
+      )}
+      {buying && (
+        <Button title="Vendor orders" icon="business-outline" outline onPress={() => router.push("/vendors")} />
+      )}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {tiles.map((t) => (

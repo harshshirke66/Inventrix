@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { KeyboardProvider, KeyboardToolbar } from "react-native-keyboard-controller";
 import { AuthProvider, useAuth } from "../src/auth";
+import { accessOf } from "../src/roles";
 import { colors } from "../src/theme";
 import { Button, Message } from "../src/ui";
 
@@ -33,8 +34,8 @@ function Screens() {
   }
 
   const temporary = Boolean(user?.mustChangePassword);
-  // Vendors are outside the company and get only their orders.
-  const vendor = user?.role === "VENDOR";
+  // Vendors are outside the company: the tabs show them only their orders.
+  const { vendor } = accessOf(user);
   return (
     <Stack
       screenOptions={{
@@ -49,14 +50,13 @@ function Screens() {
       <Stack.Protected guard={temporary}>
         <Stack.Screen name="change-password" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={Boolean(user) && !temporary && !vendor}>
+      <Stack.Protected guard={Boolean(user) && !temporary}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={Boolean(user) && !temporary && !vendor}>
         <Stack.Screen name="product/[id]" options={{ title: "Product" }} />
         <Stack.Screen name="map" options={{ title: "Map" }} />
         <Stack.Screen name="missing/[id]" options={{ title: "Missing item" }} />
-      </Stack.Protected>
-      <Stack.Protected guard={vendor && !temporary}>
-        <Stack.Screen name="vendor" options={{ title: "Your orders" }} />
       </Stack.Protected>
     </Stack>
   );

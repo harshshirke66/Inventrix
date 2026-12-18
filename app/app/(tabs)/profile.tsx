@@ -1,15 +1,9 @@
 import { Alert, Image, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../src/auth";
+import { ROLE_LABELS } from "../../src/roles";
 import { colors } from "../../src/theme";
 import { Button, Card, styles, type IconName } from "../../src/ui";
-
-const ROLES: Record<string, string> = {
-  ADMIN: "Administrator",
-  WAREHOUSE_MANAGER: "Warehouse Manager",
-  WAREHOUSE_OPERATOR: "Warehouse Operator",
-  PROCUREMENT_MANAGER: "Procurement Manager",
-};
 
 function Row({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
@@ -27,7 +21,7 @@ function Row({ icon, label, value }: { icon: IconName; label: string; value: str
 
 export default function Profile() {
   const { user, signOut } = useAuth();
-  const role = ROLES[user?.role ?? ""] ?? user?.role ?? "";
+  const role = ROLE_LABELS[user?.role ?? ""] ?? user?.role ?? "";
   const initials = (user?.name ?? "")
     .split(/\s+/)
     .slice(0, 2)

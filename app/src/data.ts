@@ -93,9 +93,10 @@ export const useCheckedIn = () =>
     })
   );
 
-export const useMissingCases = () =>
+export const useMissingCases = (enabled = true) =>
   useFresh(
     useQuery({
+      enabled,
       queryKey: ["missing-cases"],
       queryFn: () => api<{ cases: MissingCase[] }>("/api/misplaced/cases").then((r) => r.cases),
     })

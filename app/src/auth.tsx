@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import * as SecureStore from "expo-secure-store";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, onSessionExpired, setToken } from "./api";
+import { SIGN_IN_AS } from "./roles";
 
 const TOKEN_KEY = "inventrix_token";
 
@@ -20,7 +21,8 @@ interface Auth {
   /** Set when a saved session could not be checked, so the person can retry. */
   offline: string | null;
   retry: () => void;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** Refuses an account whose role is not one of `roles`. */
+  signIn: (email: string, password: string, roles: readonly string[]) => Promise<void>;
   signOut: () => Promise<void>;
   changePassword: (newPassword: string) => Promise<void>;
 }
@@ -68,12 +70,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void restore();
   }, [restore, signOut]);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (email: string, password: string, roles: readonly string[]) => {
     setToken(null);
-    const result = await api<{ token: string }>("/api/auth/login", {
+    const result = await api<{ token: string; user: { role: string } }>("/api/auth/login", {
       method: "POST",
       body: { email: email.trim().toLowerCase(), password },
     });
+    const { role } = result.user;
+    if (!roles.includes(role)) {
+      const correct = SIGN_IN_AS.find((o) => (o.roles as readonly string[]).includes(role));
+      throw new Error(`This is a ${correct?.label ?? "different"} account. Select that above.`);
+    }
     setToken(result.token);
     await SecureStore.setItemAsync(TOKEN_KEY, result.token);
     await loadUser();

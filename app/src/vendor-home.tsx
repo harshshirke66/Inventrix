@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { RefreshControl, Text, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "../src/api";
-import { useAuth } from "../src/auth";
-import { colors } from "../src/theme";
-import { Button, Card, Chips, Field, FormScroll, Message, styles } from "../src/ui";
+import { api } from "./api";
+import { useAuth } from "./auth";
+import { colors } from "./theme";
+import { Button, Card, Chips, Field, FormScroll, Message, styles } from "./ui";
 
 interface Order {
   id: string;
@@ -31,8 +31,8 @@ function daysFromNow(days: number) {
 }
 
 /** Everything a vendor sees: the orders placed with them and what they have sent. */
-export default function Vendor() {
-  const { user, signOut } = useAuth();
+export function VendorHome() {
+  const { user } = useAuth();
   const orders = useQuery({
     queryKey: ["my-orders"],
     queryFn: () => api<{ orders: Order[] }>("/api/vendor/orders").then((r) => r.orders),
@@ -61,7 +61,6 @@ export default function Vendor() {
           order={order}
         />
       ))}
-      <Button title="Sign out" icon="log-out-outline" outline onPress={() => void signOut()} />
     </FormScroll>
   );
 }
