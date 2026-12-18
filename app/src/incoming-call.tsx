@@ -4,12 +4,16 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
+import { registerForCalls } from "./push";
 import { colors } from "./theme";
 import { Button } from "./ui";
 
 /** Rings the vendor's phone while the app is open. */
 export function IncomingCall() {
   const [handled, setHandled] = useState("");
+  useEffect(() => {
+    void registerForCalls();
+  }, []);
   const incoming = useQuery({
     queryKey: ["incoming-call"],
     queryFn: () =>

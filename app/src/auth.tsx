@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import * as SecureStore from "expo-secure-store";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, onSessionExpired, setToken } from "./api";
+import { forgetPhone } from "./push";
 import { SIGN_IN_AS } from "./roles";
 
 const TOKEN_KEY = "inventrix_token";
@@ -36,6 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState<string | null>(null);
 
   const signOut = useCallback(async () => {
+    // Stop this phone ringing for the account that is leaving.
+    await forgetPhone();
     setToken(null);
     setUser(null);
     setOffline(null);

@@ -15,7 +15,10 @@
     },
     "android": {
       "package": "com.inventrix.app",
-      "permissions": ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
+      "permissions": [
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -41,7 +44,23 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-image"
-    ]
+      "expo-image",
+      [
+        "expo-notifications",
+        {
+          "color": "#da1b2c"
+        }
+      ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "1ad2c1d1-e0a8-4b03-bd56-114529ff1b8f"
+      }
+    }
   }
 }

@@ -3,11 +3,17 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { sendNotice } from "@/lib/mailer";
+import { chaseLateOrder } from "@/lib/order-calls";
 
 /** Every order placed with a vendor, with how much of it they say has left. */
 export async function GET(request: Request) {
   try {
     const session = await requireAuth(request, "procurement:read");
+    // There is no scheduler: a buyer looking at orders is what notices a late one while the
+    // vendor's app is closed. A failure here must not hide the list.
+    await chaseLateOrder({ orgId: session.orgId }).catch((error) =>
+      console.error("Late order follow-up failed:", error)
+    );
     const orders = await prisma.purchaseOrder.findMany({
       where: {
         supplier: { orgId: session.orgId },

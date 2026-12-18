@@ -1,13 +1,45 @@
 import { prisma } from "@/lib/db";
 import { daysLate } from "@/lib/order-progress";
+import { sendCallPush } from "@/lib/push";
 
-/** How long a call rings before it counts as missed. */
-export const RING_MS = 60_000;
+/** How long a call waits to be answered: long enough to open the app from a notification. */
+export const RING_MS = 5 * 60_000;
 /** A late order is chased again only after this long. */
 const CHASE_EVERY_MS = 12 * 3_600_000;
 
 /** Model for live voice; overridable because Google renames these often. */
 export const liveModel = () => process.env.GEMINI_LIVE_MODEL || "gemini-live-1";
+
+/** Starts an order ringing, or returns the call already ringing for it. */
+export async function ringOrder(orderId: string, automatic = false) {
+  const ringing = await prisma.orderCall.findFirst({
+    where: { orderId, status: "RINGING", createdAt: { gt: new Date(Date.now() - RING_MS) } },
+  });
+  if (ringing) return ringing;
+  const call = await prisma.orderCall.create({
+    data: { orderId, automatic },
+    include: { order: { select: { poNumber: true, supplier: { select: { userId: true } } } } },
+  });
+  const userId = call.order.supplier.userId;
+  if (userId) await sendCallPush(userId, call.order.poNumber);
+  return call;
+}
+
+/** Rings the first late order, among those matching, that has not been chased lately. */
+export async function chaseLateOrder(supplier: { userId: string } | { orgId: string }) {
+  const orders = await prisma.purchaseOrder.findMany({
+    where: {
+      supplier: "userId" in supplier ? supplier : { ...supplier, userId: { not: null } },
+      status: { in: ["APPROVED", "SENT"] },
+      deadlineAt: { not: null },
+      followups: { none: { createdAt: { gt: new Date(Date.now() - CHASE_EVERY_MS) } } },
+    },
+    orderBy: { deadlineAt: "asc" },
+    select: { id: true, status: true, deadlineAt: true, expectedAt: true },
+  });
+  const late = orders.find((o) => daysLate(o) > 0);
+  if (late) await ringOrder(late.id, true);
+}
 
 /** The call this vendor's phone should be ringing for, placing one first if an order is late. */
 export async function ringingCallFor(vendorUserId: string) {
@@ -26,19 +58,7 @@ export async function ringingCallFor(vendorUserId: string) {
   const ringing = await find();
   if (ringing) return ringing;
 
-  const orders = await prisma.purchaseOrder.findMany({
-    where: {
-      supplier: { userId: vendorUserId },
-      status: { in: ["APPROVED", "SENT"] },
-      deadlineAt: { not: null },
-      followups: { none: { createdAt: { gt: new Date(Date.now() - CHASE_EVERY_MS) } } },
-    },
-    orderBy: { deadlineAt: "asc" },
-    select: { id: true, status: true, deadlineAt: true, expectedAt: true },
-  });
-  const late = orders.find((o) => daysLate(o) > 0);
-  if (!late) return null;
-  await prisma.orderCall.create({ data: { orderId: late.id, automatic: true } });
+  await chaseLateOrder({ userId: vendorUserId });
   return find();
 }
 

@@ -87,6 +87,8 @@ model User {
   passwordHash           String                 @map("password_hash")
   role                   UserRole               @default(WAREHOUSE_OPERATOR)
   isActive               Boolean                @default(true) @map("is_active")
+  /// Where to send this person's phone notifications (Expo push token).
+  pushToken              String?                @map("push_token")
   createdAt              DateTime               @default(now()) @map("created_at")
   updatedAt              DateTime               @updatedAt @map("updated_at")
   auditLogs              AuditLog[]

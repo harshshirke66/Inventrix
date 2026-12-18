@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "848182930852",
+    "project_id": "inventrix-30cdb",
+    "storage_bucket": "inventrix-30cdb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:848182930852:android:424714f4a3294e77f0e531",
+        "android_client_info": {
+          "package_name": "com.inventrix.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDRoyeBmMb-iFwUkB5cjsM43mIUq7Ek42k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
