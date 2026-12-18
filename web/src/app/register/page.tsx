@@ -13,25 +13,17 @@ import {
   Eye,
   EyeOff,
   Warehouse,
-  Layers,
   CheckCircle2,
   ArrowRight,
   ArrowLeft,
-  Snowflake,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { LayoutBuilder } from "@/components/layout-builder";
-import { FloorView } from "@/components/floor-view";
-import {
-  countLayoutBins,
-  isStorage,
-  layoutProblem,
-  type WarehouseLayout,
-} from "@/lib/warehouse-layout";
+import { StorageSetup, StorageSummary } from "@/components/storage-setup";
+import { DEFAULT_STORAGE, storagePayload, storageProblem } from "@/lib/storage-setup";
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -66,19 +58,9 @@ export default function RegisterWizardPage() {
   const [sizeTier, setSizeTier] = useState<"SMALL" | "MEDIUM" | "LARGE">("MEDIUM");
   const [areaSqFt, setAreaSqFt] = useState("10000");
 
-  // Step 3: Racks, shelves, bins, fridges & special zones
-  const [rackCount, setRackCount] = useState("4");
-  const [shelvesPerRack, setShelvesPerRack] = useState("4");
-  const [binsPerShelf, setBinsPerShelf] = useState("3");
-  const [defaultBinCapacity, setDefaultBinCapacity] = useState("100");
-  const [hasColdStorage, setHasColdStorage] = useState(false);
-  const [fridgeCount, setFridgeCount] = useState("2");
-  const [fridgeCapacity, setFridgeCapacity] = useState("50");
-  const [hasHazmatZone, setHasHazmatZone] = useState(false);
-  const [hasHighValueZone, setHasHighValueZone] = useState(false);
-  const [mode, setMode] = useState<"MANUAL" | "MAP">("MANUAL");
-  const [layout, setLayout] = useState<WarehouseLayout>({ aspect: 1.5, elements: [] });
-  const useMap = mode === "MAP";
+  // Step 3: Racks, shelves, bins, fridges & special zones, or a floor map
+  const [storage, setStorage] = useState(DEFAULT_STORAGE);
+  const useMap = storage.mode === "MAP";
 
   useEffect(() => {
     const saved = sessionStorage.getItem(DRAFT_KEY);
@@ -87,24 +69,14 @@ export default function RegisterWizardPage() {
     // Resume only for the account that started this draft and is still signed in.
     apiFetch<{ user: { email: string } }>("/api/auth/me")
       .then(({ user }) => {
-        if (user.email !== draft.email) return;
+        if (user.email !== draft.email || !draft.storage) return;
         setEmail(draft.email);
         setWarehouseName(draft.warehouseName);
         setWarehouseCode(draft.warehouseCode);
         setAddress(draft.address);
         setSizeTier(draft.sizeTier);
         setAreaSqFt(draft.areaSqFt);
-        setRackCount(draft.rackCount);
-        setShelvesPerRack(draft.shelvesPerRack);
-        setBinsPerShelf(draft.binsPerShelf);
-        setDefaultBinCapacity(draft.defaultBinCapacity);
-        setHasColdStorage(draft.hasColdStorage);
-        setFridgeCount(draft.fridgeCount);
-        setFridgeCapacity(draft.fridgeCapacity);
-        setHasHazmatZone(draft.hasHazmatZone);
-        setHasHighValueZone(draft.hasHighValueZone);
-        setMode(draft.mode);
-        setLayout(draft.layout);
+        setStorage(draft.storage);
         setStep(draft.step);
       })
       .catch(() => sessionStorage.removeItem(DRAFT_KEY));
@@ -122,39 +94,10 @@ export default function RegisterWizardPage() {
         address,
         sizeTier,
         areaSqFt,
-        rackCount,
-        shelvesPerRack,
-        binsPerShelf,
-        defaultBinCapacity,
-        hasColdStorage,
-        fridgeCount,
-        fridgeCapacity,
-        hasHazmatZone,
-        hasHighValueZone,
-        mode,
-        layout,
+        storage,
       })
     );
-  }, [
-    step,
-    email,
-    warehouseName,
-    warehouseCode,
-    address,
-    sizeTier,
-    areaSqFt,
-    rackCount,
-    shelvesPerRack,
-    binsPerShelf,
-    defaultBinCapacity,
-    hasColdStorage,
-    fridgeCount,
-    fridgeCapacity,
-    hasHazmatZone,
-    hasHighValueZone,
-    mode,
-    layout,
-  ]);
+  }, [step, email, warehouseName, warehouseCode, address, sizeTier, areaSqFt, storage]);
 
   useEffect(() => {
     apiFetch<{ needsBootstrap: boolean }>("/api/auth/bootstrap-status")
@@ -164,22 +107,13 @@ export default function RegisterWizardPage() {
 
   function applySizePreset(tier: "SMALL" | "MEDIUM" | "LARGE") {
     setSizeTier(tier);
-    if (tier === "SMALL") {
-      setAreaSqFt("3500");
-      setRackCount("2");
-      setShelvesPerRack("3");
-      setBinsPerShelf("2");
-    } else if (tier === "MEDIUM") {
-      setAreaSqFt("12000");
-      setRackCount("4");
-      setShelvesPerRack("4");
-      setBinsPerShelf("3");
-    } else {
-      setAreaSqFt("35000");
-      setRackCount("8");
-      setShelvesPerRack("5");
-      setBinsPerShelf("4");
-    }
+    const [area, rackCount, shelvesPerRack, binsPerShelf] = {
+      SMALL: ["3500", "2", "3", "2"],
+      MEDIUM: ["12000", "4", "4", "3"],
+      LARGE: ["35000", "8", "5", "4"],
+    }[tier] as [string, string, string, string];
+    setAreaSqFt(area);
+    setStorage((s) => ({ ...s, rackCount, shelvesPerRack, binsPerShelf }));
   }
 
   async function handleStep1Submit(e: React.FormEvent) {
@@ -225,14 +159,9 @@ export default function RegisterWizardPage() {
   function handleStep3Submit(e: React.FormEvent) {
     e.preventDefault();
     setServerError(null);
-    if (useMap) {
-      const problem = layoutProblem(layout);
-      if (problem) {
-        setServerError(problem);
-        return;
-      }
-    } else if (Number(rackCount) < 1 || Number(shelvesPerRack) < 1 || Number(binsPerShelf) < 1) {
-      setServerError("Racks, shelves, and bins must each be at least 1.");
+    const problem = storageProblem(storage);
+    if (problem) {
+      setServerError(problem);
       return;
     }
     setStep(4);
@@ -249,19 +178,7 @@ export default function RegisterWizardPage() {
           warehouseName: warehouseName.trim(),
           address: address.trim() || undefined,
           areaSqFt: areaSqFt ? Number(areaSqFt) : undefined,
-          defaultBinCapacity: Number(defaultBinCapacity),
-          fridgeCapacity: Number(fridgeCapacity),
-          ...(useMap
-            ? { layout }
-            : {
-                rackCount: Number(rackCount),
-                shelvesPerRack: Number(shelvesPerRack),
-                binsPerShelf: Number(binsPerShelf),
-                hasColdStorage,
-                fridgeCount: hasColdStorage ? Number(fridgeCount) : 0,
-                hasHazmatZone,
-                hasHighValueZone,
-              }),
+          ...storagePayload(storage),
         }),
       });
       sessionStorage.removeItem(DRAFT_KEY);
@@ -275,12 +192,6 @@ export default function RegisterWizardPage() {
       setIsSubmitting(false);
     }
   }
-
-  const stdBinsTotal = Math.min(
-    500,
-    Math.max(0, Number(rackCount) * Number(shelvesPerRack) * Number(binsPerShelf))
-  );
-  const fridgeTotal = hasColdStorage ? Math.max(0, Number(fridgeCount)) : 0;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
@@ -536,180 +447,13 @@ export default function RegisterWizardPage() {
 
                 {step === 3 && (
                   <form onSubmit={handleStep3Submit} className="space-y-4">
-                    <div className="grid grid-cols-2 gap-2">
-                      {(
-                        [
-                          { id: "MANUAL", label: "Enter counts", desc: "Type racks and shelves" },
-                          { id: "MAP", label: "Photo / Blueprint", desc: "Auto-generate a 2D map" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setMode(opt.id);
-                            setServerError(null);
-                          }}
-                          aria-pressed={mode === opt.id}
-                          className={`rounded-md border p-2.5 text-left transition-colors ${
-                            mode === opt.id
-                              ? "border-primary bg-primary/5"
-                              : "border-slate-200 hover:bg-slate-50"
-                          }`}
-                        >
-                          <div className="text-xs font-semibold text-slate-900">{opt.label}</div>
-                          <div className="text-[11px] text-slate-500">{opt.desc}</div>
-                        </button>
-                      ))}
-                    </div>
-
-                    {useMap && (
-                      <>
-                        <LayoutBuilder layout={layout} onChange={setLayout} />
-                        <div className="grid grid-cols-2 gap-3">
-                          <label className="space-y-1 text-[11px] text-slate-600">
-                            Capacity per rack bin (units)
-                            <Input
-                              type="number"
-                              min={1}
-                              value={defaultBinCapacity}
-                              onChange={(e) => setDefaultBinCapacity(e.target.value)}
-                              required
-                            />
-                          </label>
-                          <label className="space-y-1 text-[11px] text-slate-600">
-                            Capacity per fridge bin
-                            <Input
-                              type="number"
-                              min={1}
-                              value={fridgeCapacity}
-                              onChange={(e) => setFridgeCapacity(e.target.value)}
-                              required
-                            />
-                          </label>
-                        </div>
-                      </>
-                    )}
-
-                    <div className={useMap ? "hidden" : "grid grid-cols-2 gap-3"}>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-slate-700">
-                          Number of Racks
-                        </label>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={50}
-                          value={rackCount}
-                          onChange={(e) => setRackCount(e.target.value)}
-                          required={!useMap}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-slate-700">
-                          Shelves per Rack
-                        </label>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={shelvesPerRack}
-                          onChange={(e) => setShelvesPerRack(e.target.value)}
-                          required
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-slate-700">
-                          Bins per Shelf
-                        </label>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={binsPerShelf}
-                          onChange={(e) => setBinsPerShelf(e.target.value)}
-                          required
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-slate-700">
-                          Default Bin Capacity (units)
-                        </label>
-                        <Input
-                          type="number"
-                          min={1}
-                          value={defaultBinCapacity}
-                          onChange={(e) => setDefaultBinCapacity(e.target.value)}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div
-                      className={
-                        useMap ? "hidden" : "space-y-2.5 rounded-md border bg-slate-50/70 p-3"
-                      }
-                    >
-                      <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-800">
-                        <span className="flex items-center gap-2">
-                          <Snowflake className="h-4 w-4 text-primary" />
-                          Do you have Cold Storage / Fridges?
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={hasColdStorage}
-                          onChange={(e) => setHasColdStorage(e.target.checked)}
-                          className="h-4 w-4 rounded border-slate-300"
-                        />
-                      </label>
-
-                      {hasColdStorage && (
-                        <div className="grid grid-cols-2 gap-3 pt-2">
-                          <div className="space-y-1">
-                            <label className="text-[11px] text-slate-600">Number of Fridges</label>
-                            <Input
-                              type="number"
-                              min={1}
-                              max={50}
-                              value={fridgeCount}
-                              onChange={(e) => setFridgeCount(e.target.value)}
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[11px] text-slate-600">
-                              Capacity per Fridge
-                            </label>
-                            <Input
-                              type="number"
-                              min={1}
-                              value={fridgeCapacity}
-                              onChange={(e) => setFridgeCapacity(e.target.value)}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className={useMap ? "hidden" : "grid grid-cols-2 gap-3"}>
-                      <label className="flex cursor-pointer items-center justify-between rounded-md border p-2.5 text-xs">
-                        <span>Hazmat Zone</span>
-                        <input
-                          type="checkbox"
-                          checked={hasHazmatZone}
-                          onChange={(e) => setHasHazmatZone(e.target.checked)}
-                          className="h-4 w-4"
-                        />
-                      </label>
-                      <label className="flex cursor-pointer items-center justify-between rounded-md border p-2.5 text-xs">
-                        <span>High-Value Zone</span>
-                        <input
-                          type="checkbox"
-                          checked={hasHighValueZone}
-                          onChange={(e) => setHasHighValueZone(e.target.checked)}
-                          className="h-4 w-4"
-                        />
-                      </label>
-                    </div>
+                    <StorageSetup
+                      value={storage}
+                      onChange={(next) => {
+                        setStorage(next);
+                        setServerError(null);
+                      }}
+                    />
 
                     <div className="flex items-center justify-between pt-2">
                       <Button type="button" variant="outline" onClick={() => setStep(2)}>
@@ -736,53 +480,7 @@ export default function RegisterWizardPage() {
                           {warehouseName} ({warehouseCode.toUpperCase()})
                         </span>
                       </div>
-                      {useMap ? (
-                        <>
-                          <div className="flex items-center justify-between">
-                            <span className="text-slate-500">From 2D map</span>
-                            <span className="font-semibold tabular-nums text-slate-900">
-                              {layout.elements.filter((e) => isStorage(e.type)).length} storage
-                              units, {countLayoutBins(layout)} bins
-                            </span>
-                          </div>
-                          <FloorView layout={layout} />
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex items-center justify-between">
-                            <span className="flex items-center gap-1.5 text-slate-500">
-                              <Layers className="h-3.5 w-3.5" />
-                              Standard Storage Bins
-                            </span>
-                            <span className="font-semibold tabular-nums text-slate-900">
-                              {stdBinsTotal} bins ({rackCount} racks × {shelvesPerRack} shelves ×{" "}
-                              {binsPerShelf} bins)
-                            </span>
-                          </div>
-                          {hasColdStorage && (
-                            <div className="flex items-center justify-between">
-                              <span className="flex items-center gap-1.5 text-slate-500">
-                                <Snowflake className="h-3.5 w-3.5" />
-                                Cold Storage / Fridges
-                              </span>
-                              <span className="font-semibold tabular-nums text-slate-900">
-                                {fridgeTotal} units ({fridgeCapacity} cap each)
-                              </span>
-                            </div>
-                          )}
-                          <div className="flex items-center justify-between">
-                            <span className="text-slate-500">Additional Zones</span>
-                            <span className="font-medium text-slate-800">
-                              {[
-                                hasHazmatZone ? "Hazmat" : null,
-                                hasHighValueZone ? "High-Value" : null,
-                              ]
-                                .filter(Boolean)
-                                .join(", ") || "None"}
-                            </span>
-                          </div>
-                        </>
-                      )}
+                      <StorageSummary value={storage} />
                     </div>
 
                     <div className="flex items-center justify-between pt-2">

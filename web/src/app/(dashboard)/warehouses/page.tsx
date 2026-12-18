@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader, EmptyState } from "@/components/ui/page-header";
 import { FloorPlanLegend } from "@/components/floor-plan";
 import { FloorView } from "@/components/floor-view";
+import { WarehouseForm } from "@/components/warehouse-form";
 import type { WarehouseLayout } from "@/lib/warehouse-layout";
 
 interface WarehouseSummary {
@@ -42,10 +43,6 @@ export default function WarehousesPage() {
   const queryClient = useQueryClient();
   const [showAddWarehouse, setShowAddWarehouse] = useState(false);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState("");
-  const [whCode, setWhCode] = useState("");
-  const [whName, setWhName] = useState("");
-  const [whAddress, setWhAddress] = useState("");
-
   const [zoneCode, setZoneCode] = useState("");
   const [zoneName, setZoneName] = useState("");
   const [handlingType, setHandlingType] = useState<"STANDARD" | "COLD" | "HAZMAT" | "HIGH_VALUE">("STANDARD");
@@ -87,23 +84,6 @@ export default function WarehousesPage() {
       t.capacity > 0 ? Math.min(100, Math.round((t.occupied / t.capacity) * 100)) : 0,
     ])
   );
-
-  const createWarehouse = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/warehouses", {
-        method: "POST",
-        body: JSON.stringify({ code: whCode, name: whName, address: whAddress }),
-      }),
-    onSuccess: () => {
-      setWhCode("");
-      setWhName("");
-      setWhAddress("");
-      setError(null);
-      setShowAddWarehouse(false);
-      void queryClient.invalidateQueries({ queryKey: ["warehouses"] });
-    },
-    onError: (err) => setError(err instanceof ApiClientError ? err.message : "Failed"),
-  });
 
   const createZone = useMutation({
     mutationFn: () =>
@@ -160,45 +140,13 @@ export default function WarehousesPage() {
       />
 
       {showAddWarehouse && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <WarehouseIcon className="h-4 w-4 text-primary" />
-              Register Warehouse
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form
-              className="grid gap-3 sm:grid-cols-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                createWarehouse.mutate();
-              }}
-            >
-              <Input
-                placeholder="Code (e.g. WH-01)"
-                value={whCode}
-                onChange={(e) => setWhCode(e.target.value)}
-                required
-              />
-              <Input
-                placeholder="Warehouse name"
-                value={whName}
-                onChange={(e) => setWhName(e.target.value)}
-                required
-              />
-              <Input
-                placeholder="Address (optional)"
-                value={whAddress}
-                onChange={(e) => setWhAddress(e.target.value)}
-              />
-              <Button type="submit" disabled={createWarehouse.isPending}>
-                Create Warehouse
-              </Button>
-            </form>
-            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-          </CardContent>
-        </Card>
+        <WarehouseForm
+          onCreated={(warehouseId) => {
+            setShowAddWarehouse(false);
+            setSelectedWarehouseId(warehouseId);
+            void queryClient.invalidateQueries({ queryKey: ["warehouses"] });
+          }}
+        />
       )}
 
       {!warehousesData?.warehouses.length ? (
@@ -262,6 +210,8 @@ export default function WarehousesPage() {
           </CardContent>
         </Card>
       )}
+
+      {error && <p className="text-xs text-red-600">{error}</p>}
 
       {activeWarehouseId && (
         <div className="grid gap-6 lg:grid-cols-3">

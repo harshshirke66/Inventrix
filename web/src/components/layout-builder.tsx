@@ -121,7 +121,8 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
           id,
           type,
           label: nextLabel(type, layout.elements),
-          x: 44,
+          // Step sideways so newly added items do not stack on top of each other.
+          x: 4 + (layout.elements.length % 8) * 11,
           y: 40,
           w: storage ? 8 : 16,
           h: storage ? 25 : 10,
