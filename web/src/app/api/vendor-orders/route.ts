@@ -1,0 +1,113 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
+import { sendNotice } from "@/lib/mailer";
+
+/** Every order placed with a vendor, with how much of it they say has left. */
+export async function GET(request: Request) {
+  try {
+    const session = await requireAuth(request, "procurement:read");
+    const orders = await prisma.purchaseOrder.findMany({
+      where: {
+        supplier: { orgId: session.orgId },
+        status: { in: ["APPROVED", "SENT", "RECEIVED"] },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: {
+        supplier: { select: { name: true, userId: true } },
+        items: {
+          include: { product: { select: { sku: true, name: true, unitOfMeasure: true } } },
+        },
+      },
+    });
+    return apiSuccess({ orders });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+const orderSchema = z.object({
+  supplierId: z.string().min(1),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1),
+        quantity: z.number().int().min(1).max(1_000_000),
+        unitPrice: z.number().min(0).max(10_000_000).default(0),
+      })
+    )
+    .min(1)
+    .max(50),
+  notes: z.string().trim().max(500).optional(),
+});
+
+/** Places an order for one or many products with a vendor and tells them by email. */
+export async function POST(request: Request) {
+  try {
+    const session = await requireAuth(request, "procurement:write");
+    const { supplierId, items, notes } = orderSchema.parse(await request.json());
+
+    const [supplier, products] = await Promise.all([
+      prisma.supplier.findFirst({ where: { id: supplierId, orgId: session.orgId } }),
+      prisma.product.findMany({
+        where: { id: { in: items.map((i) => i.productId) }, orgId: session.orgId },
+        select: { id: true, name: true, unitOfMeasure: true },
+      }),
+    ]);
+    if (!supplier) return apiError("Supplier not found", 404);
+    const byId = new Map(products.map((p) => [p.id, p]));
+    if (items.some((i) => !byId.has(i.productId))) return apiError("Product not found", 404);
+
+    const poNumber = `PO-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 4).toUpperCase()}`;
+    const lines = items.map((i) => ({ ...i, totalPrice: Number((i.quantity * i.unitPrice).toFixed(2)) }));
+    const order = await prisma.purchaseOrder.create({
+      data: {
+        poNumber,
+        supplierId,
+        status: "SENT",
+        currency: "INR",
+        totalAmount: Number(lines.reduce((sum, l) => sum + l.totalPrice, 0).toFixed(2)),
+        notes: notes || null,
+        createdById: session.sub,
+        approvedById: session.sub,
+        approvedAt: new Date(),
+        items: { create: lines },
+      },
+      select: { id: true, poNumber: true },
+    });
+    await prisma.auditLog.create({
+      data: {
+        userId: session.sub,
+        action: "PURCHASE_ORDER_SENT",
+        entityType: "purchase_order",
+        entityId: order.id,
+        metadata: { poNumber },
+      },
+    });
+
+    const emailed = supplier.email
+      ? await sendNotice({
+          to: supplier.email,
+          subject: `New order ${poNumber} from INVENTRIX`,
+          text: [
+            `Hello ${supplier.contactName || supplier.name},`,
+            "",
+            `You have a new order, ${poNumber}:`,
+            ...items.map((i) => {
+              const p = byId.get(i.productId)!;
+              return `- ${p.name}: ${i.quantity} ${p.unitOfMeasure}`;
+            }),
+            ...(notes ? ["", `Note: ${notes}`] : []),
+            "",
+            `Sign in to update the dispatch: ${new URL("/vendor", request.url)}`,
+          ].join("\n"),
+        })
+      : false;
+
+    return apiSuccess({ order, emailed, invited: Boolean(supplier.userId) }, 201);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

@@ -8,13 +8,13 @@ import {
 import { hashPassword } from "@/lib/password";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api-response";
 import { getCurrentSession } from "@/lib/session";
-import { resolveSignup, USER_ROLES, type UserRole } from "@/lib/rbac";
+import { resolveSignup, STAFF_ROLES, type UserRole } from "@/lib/rbac";
 
 const registerSchema = z.object({
   email: z.string().trim().email("Valid email is required"),
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
   password: z.string().min(8, "Password must be at least 8 characters"),
-  role: z.enum(USER_ROLES).optional(),
+  role: z.enum(STAFF_ROLES).optional(),
 });
 
 export async function POST(request: Request) {

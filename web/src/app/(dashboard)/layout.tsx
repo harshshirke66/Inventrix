@@ -12,6 +12,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     redirect("/change-password");
   }
 
+  if (session.role === "VENDOR") {
+    redirect("/vendor");
+  }
+
   return (
     <AppShell
       user={{

@@ -17,6 +17,7 @@ import {
   Menu,
   X,
   Radar,
+  Send,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasPermission, ROLE_LABELS, type Permission, type UserRole } from "@/lib/rbac";
@@ -82,6 +83,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: Truck,
     permission: "suppliers:read",
     section: "Warehouse",
+  },
+  {
+    label: "Vendor Orders",
+    href: "/vendor-orders",
+    icon: Send,
+    permission: "procurement:write",
+    section: "Operations",
   },
   {
     label: "AI Procurement",

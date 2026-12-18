@@ -14,6 +14,7 @@ enum UserRole {
   WAREHOUSE_MANAGER
   WAREHOUSE_OPERATOR
   PROCUREMENT_MANAGER
+  VENDOR
 }
 
 enum InventoryTxType {
@@ -215,6 +216,8 @@ model Supplier {
   orgId            String              @default("") @map("org_id")
   name             String
   contactName      String?             @map("contact_name")
+  /// The vendor's own sign-in, once invited.
+  userId           String?             @unique @map("user_id")
   email            String?
   phone            String?
   address          String?
@@ -574,6 +577,9 @@ model PurchaseOrder {
   approvedById    String?             @map("approved_by_id")
   approvedAt      DateTime?           @map("approved_at")
   rejectionReason String?             @map("rejection_reason")
+  expectedAt      DateTime?           @map("expected_at")
+  vendorNote      String?             @map("vendor_note")
+  vendorUpdatedAt DateTime?           @map("vendor_updated_at")
   createdAt       DateTime            @default(now()) @map("created_at")
   updatedAt       DateTime            @updatedAt @map("updated_at")
 
@@ -595,6 +601,7 @@ model PurchaseOrderItem {
   quantity        Int
   unitPrice       Decimal @map("unit_price") @db.Decimal(12, 2)
   totalPrice      Decimal @map("total_price") @db.Decimal(12, 2)
+  dispatchedQty   Int     @default(0) @map("dispatched_qty")
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])

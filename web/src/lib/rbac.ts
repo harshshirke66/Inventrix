@@ -3,6 +3,15 @@ export const USER_ROLES = [
   "WAREHOUSE_MANAGER",
   "WAREHOUSE_OPERATOR",
   "PROCUREMENT_MANAGER",
+  "VENDOR",
+] as const;
+
+/** Roles a workspace can give its own people. A vendor is invited from the supplier list. */
+export const STAFF_ROLES = [
+  "ADMIN",
+  "WAREHOUSE_MANAGER",
+  "WAREHOUSE_OPERATOR",
+  "PROCUREMENT_MANAGER",
 ] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
@@ -27,7 +36,8 @@ export type Permission =
   | "ai:forecast"
   | "ai:rag"
   | "users:manage"
-  | "audit:read";
+  | "audit:read"
+  | "vendor:orders";
 
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   ADMIN: [
@@ -94,6 +104,8 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "ai:rag",
     "audit:read",
   ],
+  // An outside company: its own orders and nothing else in the workspace.
+  VENDOR: ["vendor:orders"],
 };
 
 export function hasPermission(role: UserRole, permission: Permission): boolean {
@@ -109,6 +121,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   WAREHOUSE_MANAGER: "Warehouse Manager",
   WAREHOUSE_OPERATOR: "Warehouse Operator",
   PROCUREMENT_MANAGER: "Procurement Manager",
+  VENDOR: "Vendor",
 };
 
 /**

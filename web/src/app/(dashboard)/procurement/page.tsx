@@ -502,7 +502,7 @@ export default function ProcurementPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {po.status === "APPROVED" && (
+                    {(po.status === "APPROVED" || po.status === "SENT") && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -513,7 +513,7 @@ export default function ProcurementPage() {
                         Follow-up Call (ETA)
                       </Button>
                     )}
-                    {po.status === "APPROVED" && (
+                    {(po.status === "APPROVED" || po.status === "SENT") && (
                       <>
                         <select
                           aria-label={`Bin to receive ${po.poNumber} into`}

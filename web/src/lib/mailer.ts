@@ -131,3 +131,22 @@ export async function sendInvites(
   mailer.close();
   return sent;
 }
+
+/** A plain message, such as a new order. Returns whether it was sent; failure is only logged. */
+export async function sendNotice(mail: { to: string; subject: string; text: string }) {
+  if (!isMailConfigured()) return false;
+  const mailer = createTransport();
+  const configured = process.env.SMTP_FROM || process.env.SMTP_USER || "";
+  try {
+    await mailer.sendMail({
+      from: { name: "INVENTRIX", address: /<([^>]+)>/.exec(configured)?.[1] ?? configured.trim() },
+      ...mail,
+    });
+    return true;
+  } catch (error) {
+    console.error("Email failed:", error instanceof Error ? error.message : error);
+    return false;
+  } finally {
+    mailer.close();
+  }
+}

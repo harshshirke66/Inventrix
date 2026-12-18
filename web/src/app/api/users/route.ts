@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
-import { USER_ROLES } from "@/lib/rbac";
+import { STAFF_ROLES } from "@/lib/rbac";
 import { hashPassword } from "@/lib/password";
 import { generateTempPassword } from "@/lib/temp-password";
 import { isMailConfigured, sendInvites } from "@/lib/mailer";
@@ -18,7 +18,7 @@ const inviteSchema = z.object({
       z.object({
         name: z.string().trim().min(2).max(100),
         email: z.string().trim().toLowerCase().email(),
-        role: z.enum(USER_ROLES),
+        role: z.enum(STAFF_ROLES),
       })
     )
     .min(1)
@@ -27,7 +27,7 @@ const inviteSchema = z.object({
 
 const updateUserSchema = z.object({
   userId: z.string().min(1),
-  role: z.enum(USER_ROLES).optional(),
+  role: z.enum(STAFF_ROLES).optional(),
   isActive: z.boolean().optional(),
   resetPassword: z.boolean().optional(),
 });
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   try {
     const session = await requireAuth(request, "users:manage");
     const users = await prisma.user.findMany({
-      where: { orgId: session.orgId },
+      where: { orgId: session.orgId, role: { not: "VENDOR" } },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -119,7 +119,7 @@ export async function PATCH(request: Request) {
     }
 
     const member = await prisma.user.findFirst({
-      where: { id: parsed.userId, orgId: session.orgId },
+      where: { id: parsed.userId, orgId: session.orgId, role: { not: "VENDOR" } },
     });
     if (!member) {
       return apiError("User not found", 404);

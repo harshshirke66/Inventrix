@@ -33,6 +33,8 @@ function Screens() {
   }
 
   const temporary = Boolean(user?.mustChangePassword);
+  // Vendors are outside the company and get only their orders.
+  const vendor = user?.role === "VENDOR";
   return (
     <Stack
       screenOptions={{
@@ -47,11 +49,14 @@ function Screens() {
       <Stack.Protected guard={temporary}>
         <Stack.Screen name="change-password" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={Boolean(user) && !temporary}>
+      <Stack.Protected guard={Boolean(user) && !temporary && !vendor}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="product/[id]" options={{ title: "Product" }} />
         <Stack.Screen name="map" options={{ title: "Map" }} />
         <Stack.Screen name="missing/[id]" options={{ title: "Missing item" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={vendor && !temporary}>
+        <Stack.Screen name="vendor" options={{ title: "Your orders" }} />
       </Stack.Protected>
     </Stack>
   );
