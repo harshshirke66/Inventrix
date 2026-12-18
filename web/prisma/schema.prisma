@@ -92,6 +92,8 @@ model User {
   pickingTasksAssigned   PickingTask[]          @relation("PickingAssignedTo")
   purchaseOrdersCreated  PurchaseOrder[]        @relation("POCreatedBy")
   purchaseOrdersApproved PurchaseOrder[]        @relation("POApprovedBy")
+  /// Set for passwords an administrator handed out, until the person picks their own.
+  mustChangePassword Boolean @default(false) @map("must_change_password")
 
   @@index([role])
   @@index([orgId])

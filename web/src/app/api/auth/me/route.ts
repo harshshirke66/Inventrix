@@ -23,6 +23,7 @@ export async function GET(request: Request) {
         email: session.email,
         name: session.name,
         role: session.role,
+        mustChangePassword: session.mustChangePassword,
         permissions: getRolePermissions(session.role),
       },
     });
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireAuth(request);
+    const session = await requireAuth(request, undefined, { allowTemporaryPassword: true });
     const body = await request.json();
     const parsed = updateProfileSchema.parse(body);
 
@@ -44,12 +45,19 @@ export async function PATCH(request: Request) {
 
     let passwordHash: string | undefined;
     if (parsed.newPassword) {
-      if (!parsed.currentPassword) {
-        return apiError("Current password is required to set a new password", 400);
-      }
-      const valid = await verifyPassword(parsed.currentPassword, user.passwordHash);
-      if (!valid) {
-        return apiError("Current password is incorrect", 401);
+      // Someone on a temporary password has only just signed in with it.
+      if (user.mustChangePassword) {
+        if (await verifyPassword(parsed.newPassword, user.passwordHash)) {
+          return apiError("Choose a password different from the temporary one", 400);
+        }
+      } else {
+        if (!parsed.currentPassword) {
+          return apiError("Current password is required to set a new password", 400);
+        }
+        const valid = await verifyPassword(parsed.currentPassword, user.passwordHash);
+        if (!valid) {
+          return apiError("Current password is incorrect", 401);
+        }
       }
       passwordHash = await hashPassword(parsed.newPassword);
     }
@@ -58,7 +66,7 @@ export async function PATCH(request: Request) {
       where: { id: session.sub },
       data: {
         ...(parsed.name ? { name: parsed.name } : {}),
-        ...(passwordHash ? { passwordHash } : {}),
+        ...(passwordHash ? { passwordHash, mustChangePassword: false } : {}),
       },
       select: {
         id: true,

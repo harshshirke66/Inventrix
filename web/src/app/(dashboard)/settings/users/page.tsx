@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ShieldCheck, UserPlus } from "lucide-react";
+import { ShieldCheck, Upload, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { ROLE_LABELS, type UserRole } from "@/lib/rbac";
+import { csvCell, parseUserCsv } from "@/lib/user-csv";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,17 +17,37 @@ interface UserRecord {
   name: string;
   role: UserRole;
   isActive: boolean;
+  mustChangePassword: boolean;
   createdAt: string;
 }
 
 /** The two roles this build hands out; the others still work for accounts that have them. */
 const OFFERED_ROLES: UserRole[] = ["ADMIN", "WAREHOUSE_MANAGER"];
 
+interface Invited {
+  name: string;
+  email: string;
+  password: string;
+}
+
+interface InviteResult {
+  created: Invited[];
+  skipped: Array<{ email: string; reason: string }>;
+}
+
+function download(filename: string, rows: string[][]) {
+  const text = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 export default function UsersSettingsPage() {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("WAREHOUSE_MANAGER");
   const [error, setError] = useState<string | null>(null);
 
@@ -35,16 +56,17 @@ export default function UsersSettingsPage() {
     queryFn: () => apiFetch<{ users: UserRecord[] }>("/api/users"),
   });
 
-  const createUser = useMutation({
-    mutationFn: () =>
-      apiFetch<{ user: UserRecord }>("/api/auth/register", {
-        method: "POST",
-        body: JSON.stringify({ name, email, password, role }),
-      }),
-    onSuccess: () => {
-      setName("");
-      setEmail("");
-      setPassword("");
+  const [result, setResult] = useState<InviteResult | null>(null);
+
+  const invite = useMutation({
+    mutationFn: (users: Array<{ name: string; email: string; role: UserRole }>) =>
+      apiFetch<InviteResult>("/api/users", { method: "POST", body: JSON.stringify({ users }) }),
+    onSuccess: (res) => {
+      setResult(res);
+      if (res.created.length) {
+        setName("");
+        setEmail("");
+      }
       setError(null);
       void queryClient.invalidateQueries({ queryKey: ["users"] });
     },
@@ -53,13 +75,39 @@ export default function UsersSettingsPage() {
     },
   });
 
+  async function importCsv(file: File) {
+    const { users, errors } = parseUserCsv(await file.text());
+    setResult(null);
+    if (errors.length || !users.length || users.length > 100) {
+      setError(
+        errors.slice(0, 5).join(" ") ||
+          (users.length ? "Upload at most 100 users at a time." : "The file has no users in it.")
+      );
+      return;
+    }
+    invite.mutate(users);
+  }
+
   const updateUser = useMutation({
-    mutationFn: (payload: { userId: string; isActive?: boolean; role?: UserRole }) =>
-      apiFetch("/api/users", {
+    mutationFn: (payload: {
+      userId: string;
+      isActive?: boolean;
+      role?: UserRole;
+      resetPassword?: boolean;
+    }) =>
+      apiFetch<{ user: UserRecord; temporaryPassword: string | null }>("/api/users", {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["users"] }),
+    onSuccess: ({ user, temporaryPassword }) => {
+      if (temporaryPassword) {
+        setResult({
+          created: [{ name: user.name, email: user.email, password: temporaryPassword }],
+          skipped: [],
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
   });
 
   return (
@@ -81,10 +129,10 @@ export default function UsersSettingsPage() {
         </CardHeader>
         <CardContent>
           <form
-            className="grid gap-3 sm:grid-cols-5"
+            className="grid gap-3 sm:grid-cols-4"
             onSubmit={(e) => {
               e.preventDefault();
-              createUser.mutate();
+              invite.mutate([{ name, email, role }]);
             }}
           >
             <Input
@@ -102,16 +150,6 @@ export default function UsersSettingsPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
             />
-            <Input
-              type="password"
-              name="new-user-password"
-              autoComplete="new-password"
-              placeholder="Min 8 chars"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={8}
-              required
-            />
             <select
               className="h-9 rounded-md border border-input bg-card px-3 text-sm"
               value={role}
@@ -123,11 +161,82 @@ export default function UsersSettingsPage() {
                 </option>
               ))}
             </select>
-            <Button type="submit" disabled={createUser.isPending}>
-              {createUser.isPending ? "Creating..." : "Add User"}
+            <Button type="submit" disabled={invite.isPending}>
+              {invite.isPending ? "Adding..." : "Add User"}
             </Button>
           </form>
+          <div className="mt-3 flex flex-wrap items-center gap-3 border-t pt-3 text-xs">
+            <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-input bg-card px-3 font-medium hover:bg-accent">
+              <Upload className="h-3.5 w-3.5" />
+              Add many from CSV
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                className="sr-only"
+                disabled={invite.isPending}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void importCsv(file);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="text-primary underline"
+              onClick={() =>
+                download("users-sample.csv", [
+                  ["name", "email", "role"],
+                  ["Asha Roy", "asha@example.com", "Warehouse Manager"],
+                ])
+              }
+            >
+              Download sample file
+            </button>
+            <span className="text-slate-500">
+              Each person gets a temporary password and sets their own at first sign-in.
+            </span>
+          </div>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+
+          {result && (
+            <div className="mt-3 space-y-2 rounded-md border bg-slate-50 p-3 text-xs">
+              {result.created.length > 0 && (
+                <>
+                  <p className="font-semibold text-slate-900">
+                    Temporary passwords are shown only now. Download or copy them.
+                  </p>
+                  <ul className="max-h-48 divide-y overflow-y-auto">
+                    {result.created.map((u) => (
+                      <li key={u.email} className="flex flex-wrap justify-between gap-2 py-1">
+                        <span>
+                          {u.name} • {u.email}
+                        </span>
+                        <span className="select-all font-mono">{u.password}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      download("temporary-passwords.csv", [
+                        ["name", "email", "temporary password"],
+                        ...result.created.map((u) => [u.name, u.email, u.password]),
+                      ])
+                    }
+                  >
+                    Download passwords
+                  </Button>
+                </>
+              )}
+              {result.skipped.map((s) => (
+                <p key={s.email} className="text-amber-700">
+                  Skipped {s.email}: {s.reason}
+                </p>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -179,6 +288,11 @@ export default function UsersSettingsPage() {
                         <Badge variant={u.isActive ? "success" : "secondary"}>
                           {u.isActive ? "Active" : "Inactive"}
                         </Badge>
+                        {u.mustChangePassword && (
+                          <span className="ml-1.5 text-[11px] text-amber-700">
+                            Temporary password
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5">
                         <Button
@@ -189,6 +303,17 @@ export default function UsersSettingsPage() {
                           }
                         >
                           {u.isActive ? "Deactivate" : "Activate"}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            if (window.confirm(`Give ${u.name} a new temporary password?`)) {
+                              updateUser.mutate({ userId: u.id, resetPassword: true });
+                            }
+                          }}
+                        >
+                          Reset password
                         </Button>
                       </td>
                     </tr>

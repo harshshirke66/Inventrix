@@ -8,6 +8,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   if (!session) {
     redirect("/login");
   }
+  if (session.mustChangePassword) {
+    redirect("/change-password");
+  }
 
   return (
     <AppShell

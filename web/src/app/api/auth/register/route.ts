@@ -31,6 +31,9 @@ export async function POST(request: Request) {
       return apiError("An account with this email already exists", 409);
     }
 
+    if (session?.mustChangePassword) {
+      return apiError("Set a new password first", 403);
+    }
     const passwordHash = await hashPassword(parsed.password);
     const { role: assignedRole, isAdminCreate } = resolveSignup({
       sessionRole: session?.role,
@@ -43,6 +46,7 @@ export async function POST(request: Request) {
         name: parsed.name,
         passwordHash,
         role: assignedRole,
+        mustChangePassword: isAdminCreate,
         // Teammates join the admin's workspace; everyone else starts an empty one.
         orgId: isAdminCreate ? session!.orgId : randomUUID(),
       },
