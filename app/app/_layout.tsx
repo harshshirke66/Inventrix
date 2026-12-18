@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import * as SplashScreen from "expo-splash-screen";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { KeyboardProvider, KeyboardToolbar } from "react-native-keyboard-controller";
 import { AuthProvider, useAuth } from "../src/auth";
@@ -9,8 +10,16 @@ import { accessOf } from "../src/roles";
 import { colors } from "../src/theme";
 import { Button, Message } from "../src/ui";
 
+// The splash stays up until we know who is signed in, so no blank screen shows between.
+void SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ fade: true, duration: 300 });
+
 function Screens() {
   const { user, loading, offline, retry, signOut } = useAuth();
+
+  useEffect(() => {
+    if (!loading) void SplashScreen.hideAsync();
+  }, [loading]);
 
   if (loading || offline) {
     return (
