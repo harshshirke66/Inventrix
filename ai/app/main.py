@@ -24,7 +24,8 @@ app.include_router(vision_router)
 app.include_router(misplaced_router)
 
 
-@app.get("/health")
+# HEAD too: uptime monitors use it.
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health() -> dict[str, object]:
     return {
         "service": "inventrix-ai",
