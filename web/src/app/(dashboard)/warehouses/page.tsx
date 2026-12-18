@@ -304,7 +304,7 @@ export default function WarehousesPage() {
       {error && <p className="text-xs text-red-600">{error}</p>}
 
       {activeWarehouseId && (
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid items-start gap-6 lg:grid-cols-3">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -329,7 +329,7 @@ export default function WarehousesPage() {
                     required
                   />
                   <select
-                    className="h-9 rounded-md border border-input bg-card px-2 text-xs"
+                    className="h-10 rounded-md border border-input bg-card px-2 text-xs"
                     value={handlingType}
                     onChange={(e) => setHandlingType(e.target.value as typeof handlingType)}
                   >
@@ -376,7 +376,7 @@ export default function WarehousesPage() {
                   <Grid className="h-4 w-4 text-primary" />
                   Storage Bin Map
                 </CardTitle>
-                <CardDescription>Visual occupancy across configured storage bins</CardDescription>
+                <CardDescription>One row per rack. Point at a bin to see what is in it.</CardDescription>
               </div>
               <form
                 className="flex flex-wrap items-center gap-2"
@@ -443,42 +443,56 @@ export default function WarehousesPage() {
                   description="Add rack, shelf, and bin coordinates above to start mapping inventory."
                 />
               ) : (
-                <div className="grid gap-3 sm:grid-cols-3 md:grid-cols-4">
-                  {detailData.locations.map((loc) => {
-                    const barColor =
-                      loc.occupancyPct >= 90
-                        ? "bg-red-500"
-                        : loc.occupancyPct >= 70
-                          ? "bg-amber-500"
-                          : "bg-emerald-500";
-                    return (
-                      <div key={loc.id} className="rounded-md border bg-slate-50/70 p-3">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-xs font-semibold text-slate-900">
-                            {loc.code}
-                          </span>
-                          <span className="text-[10px] tabular-nums text-slate-500">
-                            {loc.occupancyPct}%
-                          </span>
-                        </div>
-                        <div className="mt-1 text-[11px] tabular-nums text-slate-500">
-                          {loc.occupied} / {loc.capacity} units
-                        </div>
-                        {loc.boxes.length > 0 && (
-                          <div className="text-[11px] tabular-nums text-green-700">
-                            ✓ {loc.boxes.filter((b) => b.scannedAt).length} of {loc.boxes.length} boxes
-                            checked in
-                          </div>
-                        )}
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                          <div
-                            className={`h-full ${barColor}`}
-                            style={{ width: `${loc.occupancyPct}%` }}
-                          />
-                        </div>
+                <div className="max-h-[32rem] divide-y overflow-y-auto pr-1">
+                  {Object.entries(rackTotals).map(([rackName, total]) => (
+                    <div key={rackName} className="flex gap-3 py-2.5">
+                      <div className="w-16 shrink-0">
+                        <p className="font-mono text-sm font-bold text-slate-900">{rackName}</p>
+                        <p className="text-[11px] tabular-nums text-slate-500">
+                          {rackOccupancy[rackName]}% · {total.occupied}
+                        </p>
                       </div>
-                    );
-                  })}
+                      <div className="flex flex-1 flex-wrap gap-1.5">
+                        {detailData.locations
+                          .filter((loc) => loc.rack === rackName)
+                          .map((loc) => {
+                            const checked = loc.boxes.filter((b) => b.scannedAt).length;
+                            return (
+                              <div
+                                key={loc.id}
+                                title={[
+                                  loc.code,
+                                  `${loc.occupied} / ${loc.capacity} units (${loc.occupancyPct}%)`,
+                                  loc.boxes.length ? `${checked} of ${loc.boxes.length} boxes checked in` : "",
+                                  ...loc.inventory
+                                    .filter((i) => i.quantity > 0)
+                                    .map((i) => `${i.product.name}: ${i.quantity}`),
+                                ]
+                                  .filter(Boolean)
+                                  .join("\n")}
+                                className={`min-w-16 rounded-lg border px-2 py-1 text-center ${
+                                  loc.occupancyPct >= 90
+                                    ? "border-red-300 bg-red-50 text-red-800"
+                                    : loc.occupancyPct >= 70
+                                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                                      : loc.occupied > 0
+                                        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                        : "bg-slate-50 text-slate-400"
+                                }`}
+                              >
+                                <p className="font-mono text-[11px] font-semibold">
+                                  {loc.shelf}-{loc.bin}
+                                </p>
+                                <p className="text-[11px] tabular-nums">
+                                  {loc.occupied > 0 ? loc.occupied : "empty"}
+                                  {checked > 0 && ` ✓${checked}`}
+                                </p>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </CardContent>

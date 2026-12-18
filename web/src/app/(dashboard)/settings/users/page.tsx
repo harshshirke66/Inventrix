@@ -6,6 +6,7 @@ import { useState } from "react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { ROLE_LABELS, type UserRole } from "@/lib/rbac";
 import { csvCell, parseUserCsv } from "@/lib/user-csv";
+import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -119,12 +120,10 @@ export default function UsersSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b pb-4">
-        <h1 className="text-lg font-semibold text-slate-900">User Access & Roles</h1>
-        <p className="text-xs text-slate-500">
-          Manage platform users and enforce role-based access control.
-        </p>
-      </div>
+      <PageHeader
+        title="User Access & Roles"
+        description="Manage platform users and enforce role-based access control."
+      />
 
       <Card>
         <CardHeader>
@@ -158,7 +157,7 @@ export default function UsersSettingsPage() {
               required
             />
             <select
-              className="h-9 rounded-md border border-input bg-card px-3 text-sm"
+              className="h-10 rounded-md border border-input bg-card px-3 text-sm"
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
             >

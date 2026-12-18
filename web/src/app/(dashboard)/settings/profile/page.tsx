@@ -5,6 +5,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { ROLE_LABELS, type UserRole } from "@/lib/rbac";
+import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,12 +56,10 @@ export default function ProfileSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b pb-4">
-        <h1 className="text-lg font-semibold text-slate-900">Account & Security</h1>
-        <p className="text-xs text-slate-500">
-          View your assigned permissions and update your password.
-        </p>
-      </div>
+      <PageHeader
+        title="Account & Security"
+        description="View your assigned permissions and update your password."
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

@@ -161,126 +161,133 @@ export default function ProductsPage() {
         </div>
       )}
 
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <CardTitle>Active Products</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-              <Input
-                placeholder="Search name or SKU..."
-                className="h-8 w-56 pl-8 text-xs"
-                value={search}
-                onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              />
-            </div>
-            <select
-              className="h-8 rounded-md border border-input bg-card px-2 text-xs"
-              value={categoryFilter}
-              onChange={(e) => {
-                setCategoryFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All Categories</option>
-              {categoriesData?.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <p className="py-6 text-center text-xs text-slate-500">Loading products...</p>
-          ) : !productsData?.products.length ? (
-            <EmptyState
-              icon={Package}
-              title="No products found"
-              description="Click New Product above to register your first SKU and barcode."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b text-xs text-slate-500">
-                  <tr>
-                    <th className="py-2 pr-4 font-medium">SKU</th>
-                    <th className="py-2 pr-4 font-medium">Name</th>
-                    <th className="py-2 pr-4 font-medium">Category</th>
-                    <th className="py-2 pr-4 font-medium">In warehouse</th>
-                    <th className="py-2 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {productsData.products.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 pr-4 font-mono text-xs font-medium text-slate-900">
-                        {p.sku}
-                      </td>
-                      <td className="py-2.5 pr-4 font-medium text-slate-900">
-                        <div className="flex items-center gap-2">
-                          {p.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={p.imageUrl} alt="" className="h-9 w-9 rounded border object-cover" />
-                          ) : (
-                            <span className="flex h-9 w-9 items-center justify-center rounded border bg-slate-50">
-                              <Package className="h-4 w-4 text-slate-400" />
-                            </span>
-                          )}
-                          <span>
-                            {p.name}
-                            {p.weight ? (
-                              <span className="block text-xs font-normal text-slate-500">
-                                {p.weight} {p.weightUnit}
-                              </span>
-                            ) : null}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-4 text-slate-600">{p.category?.name ?? "—"}</td>
-                      <td className="py-2.5 pr-4">
-                        {p.totalStock > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {stockByWarehouse(p).map(([code, qty]) => (
-                              <Badge key={code} variant="outline">
-                                {code}: {qty} {p.unitOfMeasure}
-                              </Badge>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400">Not in any warehouse</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap py-2.5">
-                        {p.inventory.find((i) => i.quantity > 0) && (
-                          <Link
-                            href={`/warehouses?warehouse=${p.inventory.find((i) => i.quantity > 0)!.location.warehouse.id}&find=${encodeURIComponent(p.sku)}`}
-                            className="inline-flex h-8 items-center rounded-md px-3 hover:bg-accent"
-                            aria-label={`Show ${p.sku} on the map`}
-                            title="Show on map"
-                          >
-                            <MapPin className="h-3.5 w-3.5 text-slate-500" />
-                          </Link>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => archiveProduct.mutate(p.id)}
-                          aria-label={`Archive ${p.sku}`}
-                        >
-                          <Archive className="h-3.5 w-3.5 text-slate-500" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-64 flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search by name or SKU..."
+            className="h-11 pl-10"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        <select
+          aria-label="Category"
+          className="h-11 px-3 text-sm"
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">All categories</option>
+          {categoriesData?.categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((n) => (
+            <div key={n} className="h-96 animate-pulse rounded-2xl bg-slate-100" />
+          ))}
+        </div>
+      ) : !productsData?.products.length ? (
+        <EmptyState
+          icon={Package}
+          title="No products found"
+          description="Press New Product above to add your first one."
+        />
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {productsData.products.map((p) => {
+            const held = p.inventory.find((i) => i.quantity > 0);
+            return (
+              <Card key={p.id} className="flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
+                <div className="relative flex h-56 items-center justify-center bg-slate-50 p-4">
+                  {p.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.imageUrl} alt={p.name} className="h-full w-full object-contain" />
+                  ) : (
+                    <Package className="h-20 w-20 text-slate-300" />
+                  )}
+                  <Badge
+                    variant={!p.totalStock ? "secondary" : p.isLowStock ? "warning" : "success"}
+                    className="absolute right-3 top-3"
+                  >
+                    {!p.totalStock ? "Not stocked" : p.isLowStock ? "Low stock" : "In stock"}
+                  </Badge>
+                </div>
+                <CardContent className="flex flex-1 flex-col gap-4 border-t p-5">
+                  <div>
+                    <p className="text-xl font-bold capitalize text-slate-900">{p.name}</p>
+                    <p className="mt-0.5 font-mono text-sm text-slate-500">{p.sku}</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {[p.category?.name ?? "No category", p.weight ? `${p.weight} ${p.weightUnit}` : ""]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-3xl font-bold tabular-nums text-slate-900">
+                      {p.totalStock.toLocaleString("en-IN")}
+                      <span className="ml-1.5 text-sm font-medium text-slate-500">{p.unitOfMeasure} in stock</span>
+                    </p>
+                    {p.totalStock > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {stockByWarehouse(p).map(([code, qty]) => (
+                          <Badge key={code} variant="outline">
+                            {code}: {qty}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-auto flex gap-2">
+                    {held ? (
+                      <Link
+                        href={`/warehouses?warehouse=${held.location.warehouse.id}&find=${encodeURIComponent(p.sku)}`}
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-navy text-sm font-semibold text-white hover:opacity-90"
+                      >
+                        <MapPin className="h-4 w-4" />
+                        Show on map
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/inventory"
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary/90"
+                      >
+                        <PackagePlus className="h-4 w-4" />
+                        Add stock
+                      </Link>
+                    )}
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        if (window.confirm(`Archive ${p.name}? It leaves the catalogue.`)) {
+                          archiveProduct.mutate(p.id);
+                        }
+                      }}
+                      aria-label={`Archive ${p.name}`}
+                      title="Archive"
+                    >
+                      <Archive className="h-4 w-4 text-slate-500" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <div>
           {(productsData?.pagination.totalPages ?? 1) > 1 && (
             <div className="mt-3 flex items-center justify-end gap-2 text-xs text-slate-600">
               <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
@@ -299,8 +306,7 @@ export default function ProductsPage() {
               </Button>
             </div>
           )}
-        </CardContent>
-      </Card>
+      </div>
     </div>
   );
 }

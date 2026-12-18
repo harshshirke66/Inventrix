@@ -5,12 +5,12 @@
 @layer base {
   :root {
     /* Navy and red, taken from the logo. */
-    --brand-navy: 222 46% 12%;
+    --brand-navy: 221 34% 24%;
     --background: 220 23% 97%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
-    --primary: 355 78% 48%;
+    --primary: 355 62% 50%;
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
@@ -37,5 +37,26 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Plain form fields and tables on any page, matched to the shared components. */
+@layer base {
+  select,
+  textarea {
+    @apply rounded-lg border border-input bg-card;
+  }
+
+  select:focus,
+  textarea:focus {
+    @apply outline-none ring-2 ring-ring;
+  }
+
+  table thead th {
+    @apply text-xs uppercase tracking-wide text-slate-400;
+  }
+
+  table tbody tr {
+    @apply transition-colors hover:bg-slate-50;
   }
 }

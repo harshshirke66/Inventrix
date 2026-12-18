@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ShelfSlot } from "@/lib/shelf-slots";
 import {
   isStorage,
@@ -27,9 +27,11 @@ export const ELEMENT_STYLES: Record<ElementType, { label: string; fill: string; 
 };
 
 const WIDTH = 1000;
+/** Blank border around the floor, so nothing on a wall is cut off. */
+const EDGE = 12;
 
-/** Floor markings go underneath so they never hide racks. */
-const LAYER: Partial<Record<ElementType, number>> = { area: 0, lane: 1 };
+/** Floor markings go underneath so they never hide racks; doors and docks stay on top. */
+const LAYER: Partial<Record<ElementType, number>> = { area: 0, lane: 1, dock: 3, entrance: 3 };
 
 const UNLABELLED = new Set<ElementType>(["lane", "conveyor", "worker", "extinguisher"]);
 
@@ -39,6 +41,11 @@ function drawOrder(elements: LayoutElement[]) {
 
 export function caption(el: LayoutElement) {
   return el.type === "area" ? (el.name ?? el.label) : el.label;
+}
+
+/** Largest font, up to 18, that keeps the whole name inside the shape. */
+function fit(text: string, along: number, across: number) {
+  return Math.min(18, (along - 10) / (text.length * 0.64), across * 0.42);
 }
 
 interface FloorPlanProps {
@@ -71,12 +78,14 @@ export function FloorPlan({
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const height = WIDTH / layout.aspect;
+  const gridId = useId();
 
   function toPercent(e: React.PointerEvent) {
     const box = svgRef.current!.getBoundingClientRect();
+    const at = (share: number, size: number) => ((share * (size + 2 * EDGE) - EDGE) / size) * 100;
     return {
-      x: ((e.clientX - box.left) / box.width) * 100,
-      y: ((e.clientY - box.top) / box.height) * 100,
+      x: at((e.clientX - box.left) / box.width, WIDTH),
+      y: at((e.clientY - box.top) / box.height, height),
     };
   }
 
@@ -100,8 +109,8 @@ export function FloorPlan({
   return (
     <svg
       ref={svgRef}
-      viewBox={`0 0 ${WIDTH} ${height}`}
-      className="w-full rounded-md border bg-white"
+      viewBox={`${-EDGE} ${-EDGE} ${WIDTH + 2 * EDGE} ${height + 2 * EDGE}`}
+      className="w-full rounded-xl border bg-slate-50"
       style={{ touchAction: onMove ? "none" : undefined }}
       onPointerDown={() => onSelect?.(null)}
       onPointerMove={moveDrag}
@@ -110,6 +119,13 @@ export function FloorPlan({
       role="img"
       aria-label="Warehouse floor map"
     >
+      <defs>
+        <pattern id={gridId} width={40} height={40} patternUnits="userSpaceOnUse">
+          <path d="M40 0H0V40" fill="none" stroke="#e2e8f0" strokeWidth={1} />
+        </pattern>
+      </defs>
+      <rect width={WIDTH} height={height} rx={8} fill="#ffffff" />
+      <rect width={WIDTH} height={height} rx={8} fill={`url(#${gridId})`} stroke="#cbd5e1" strokeWidth={2} />
       {drawOrder(layout.elements).map((el) => {
         const style = ELEMENT_STYLES[el.type];
         const x = (el.x / 100) * WIDTH;
@@ -120,11 +136,23 @@ export function FloorPlan({
         const fill =
           used === undefined || used < 70 ? style.fill : used < 90 ? "#fde68a" : "#fecaca";
         const checked = slots?.[el.label]?.reduce((sum, s) => sum + s.checked, 0) ?? 0;
-        const vertical = h > w * 1.4;
-        const isArea = el.type === "area";
-        const size = Math.max(10, Math.min(isArea ? 15 : 26, (vertical ? w : h) * 0.45));
+        const name = UNLABELLED.has(el.type) && el.type !== "conveyor" ? "" : caption(el);
+        const flat = fit(name, w, h);
+        const upright = fit(name, h, w);
+        const vertical = upright > flat * 1.25;
+        const size = Math.max(9, vertical ? upright : flat);
+        const [along, across] = vertical ? [h, w] : [w, h];
+        const details = [
+          used === undefined ? "" : `${used}%`,
+          checked ? `✓${checked}` : "",
+        ].filter(Boolean).join("  ");
+        const small = Math.max(9, size * 0.8);
+        const twoLines = Boolean(details) && across > size + small + 8;
+        const cx = x + w / 2;
         // Zone names sit on the lower edge so items inside the zone do not cover them.
-        const textY = isArea && !vertical ? y + h - size * 0.8 : y + h / 2;
+        const cy = el.type === "area" && !vertical ? y + h - size : y + h / 2;
+        // A thin conveyor has no room for its name.
+        const showName = name && (el.type !== "conveyor" || (across > 40 && along > 100));
         return (
           <g
             key={el.id}
@@ -160,20 +188,27 @@ export function FloorPlan({
                 className="animate-pulse"
               />
             )}
-            <text
-              x={x + w / 2}
-              y={textY}
-              fontSize={size}
-              fill="#0f172a"
-              textAnchor="middle"
-              dominantBaseline="central"
-              transform={vertical ? `rotate(-90 ${x + w / 2} ${y + h / 2})` : undefined}
-              style={{ userSelect: "none" }}
-            >
-              {UNLABELLED.has(el.type) ? "" : caption(el)}
-              {used === undefined ? "" : ` ${used}%`}
-              {checked ? ` ✓${checked}` : ""}
-            </text>
+            {showName && (
+              <text
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill="#0f172a"
+                transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined}
+                style={{ userSelect: "none" }}
+              >
+                <tspan x={cx} y={twoLines ? cy - small * 0.65 : cy} fontSize={size} fontWeight={600}>
+                  {el.type === "conveyor" ? "Conveyor" : name}
+                  {details && !twoLines && along > (name.length + details.length + 1) * size * 0.64
+                    ? ` · ${details}`
+                    : ""}
+                </tspan>
+                {twoLines && (
+                  <tspan x={cx} y={cy + size * 0.65} fontSize={small} fill="#475569">
+                    {details}
+                  </tspan>
+                )}
+              </text>
+            )}
           </g>
         );
       })}

@@ -67,7 +67,7 @@ export function VendorOrderForm({
         <div key={index} className="flex flex-wrap gap-2">
           <select
             aria-label="Product"
-            className="h-9 min-w-48 flex-1 rounded-md border bg-white px-2 text-sm"
+            className="h-10 min-w-48 flex-1 rounded-md border bg-white px-2 text-sm"
             value={line.productId}
             onChange={(e) =>
               change(index, {
@@ -101,7 +101,7 @@ export function VendorOrderForm({
           />
           <select
             aria-label="Packaging"
-            className="h-9 rounded-md border bg-white px-2 text-sm"
+            className="h-10 rounded-md border bg-white px-2 text-sm"
             value={line.pack}
             onChange={(e) => change(index, { pack: e.target.value, perBox: "", boxes: "" })}
           >

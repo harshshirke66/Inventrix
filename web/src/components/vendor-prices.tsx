@@ -49,7 +49,7 @@ export function VendorPrices({ vendor, products }: { vendor: Vendor; products: P
         <div className="flex flex-wrap gap-2">
           <select
             aria-label="Product to price"
-            className="h-9 min-w-48 flex-1 rounded-md border bg-white px-2 text-sm"
+            className="h-10 min-w-48 flex-1 rounded-md border bg-white px-2 text-sm"
             value={productId}
             onChange={(e) => setProductId(e.target.value)}
           >

@@ -21,7 +21,6 @@ import {
 import { cn } from "@/lib/utils";
 import { hasPermission, ROLE_LABELS, type Permission, type UserRole } from "@/lib/rbac";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-client";
 import { Logo } from "@/components/logo";
 
@@ -84,7 +83,7 @@ const NAV_ITEMS: NavItem[] = [
     section: "Warehouse",
   },
   {
-    label: "AI Procurement",
+    label: "Restock & Receive",
     href: "/procurement",
     icon: PhoneCall,
     permission: "procurement:read",
@@ -136,14 +135,15 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
         </button>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto p-3">
+      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
         {sections.map((section) => {
           const items = visibleNav.filter((i) => i.section === section);
           if (!items.length) return null;
           return (
             <div key={section}>
-              <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="mb-2 flex items-center gap-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
                 {section}
+                <span className="h-px flex-1 bg-slate-100" />
               </div>
               <div className="space-y-0.5">
                 {items.map((item) => {
@@ -155,14 +155,22 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
+                      aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                        "group flex items-center gap-3 rounded-xl p-1 text-sm font-semibold transition-all",
                         active
-                          ? "bg-navy text-white shadow-sm [&>svg]:text-red-400"
+                          ? "bg-red-50 text-primary"
                           : "text-slate-600 hover:bg-slate-100 hover:text-navy"
                       )}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
+                      <span
+                        className={cn(
+                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+                          active ? "bg-white text-primary shadow-sm" : "bg-slate-100 text-slate-500 group-hover:bg-white"
+                        )}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
                       <span>{item.label}</span>
                     </Link>
                   );
@@ -174,27 +182,36 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
       </nav>
 
       <div className="border-t p-3">
-        <Link
-          href="/settings/profile"
-          onClick={() => setMobileOpen(false)}
-          className="mb-2.5 block space-y-1 rounded-md p-2 transition-colors hover:bg-slate-100"
-        >
-          <div className="truncate text-xs font-medium text-slate-900">{user.name}</div>
-          <div className="truncate text-[11px] text-slate-500">{user.email}</div>
-          <Badge variant="outline" className="mt-1 gap-1 text-[10px]">
-            <ShieldCheck className="h-3 w-3 text-primary" />
-            {ROLE_LABELS[user.role]}
-          </Badge>
-        </Link>
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full justify-start gap-2 text-slate-600"
-          onClick={handleLogout}
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out
-        </Button>
+        <div className="rounded-2xl border bg-slate-50 p-3">
+          <Link
+            href="/settings/profile"
+            onClick={() => setMobileOpen(false)}
+            title="Account & security"
+            className="flex items-center gap-3"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-base font-bold uppercase text-primary">
+              {user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold text-slate-900">{user.name}</span>
+              <span className="block truncate text-xs text-slate-500">{user.email}</span>
+            </span>
+          </Link>
+          <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <ShieldCheck className="h-4 w-4 text-primary" />
+              {ROLE_LABELS[user.role]}
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-primary"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

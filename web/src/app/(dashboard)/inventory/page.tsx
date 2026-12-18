@@ -4,8 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Boxes,
+  CheckCircle2,
+  PackagePlus,
+  XCircle,
   History,
   MapPin,
   Minus,
@@ -16,6 +20,7 @@ import {
   Tags,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,13 +72,22 @@ const STATUS = {
   new: { label: "Stock not added", badge: "outline" },
 } as const;
 
-const FILTERS: Array<{ id: Status | "all"; label: string }> = [
-  { id: "all", label: "All products" },
-  { id: "ok", label: "In stock" },
-  { id: "low", label: "Low stock" },
-  { id: "out", label: "Out of stock" },
-  { id: "new", label: "Stock not added" },
-];
+const FILTERS = [
+  { id: "all", label: "All products", icon: Boxes, chip: "bg-slate-100 text-slate-700" },
+  { id: "ok", label: "In stock", icon: CheckCircle2, chip: "bg-emerald-50 text-emerald-600" },
+  { id: "low", label: "Low stock", icon: AlertTriangle, chip: "bg-amber-50 text-amber-600" },
+  { id: "out", label: "Out of stock", icon: XCircle, chip: "bg-red-50 text-red-600" },
+  { id: "new", label: "Stock not added", icon: PackagePlus, chip: "bg-blue-50 text-blue-600" },
+] as const;
+
+/** The icon and colour of one line of history. */
+function look(t: TransactionRow) {
+  if (t.type === "TRANSFER") return { icon: ArrowLeftRight, chip: "bg-blue-50 text-blue-600" };
+  if (t.type === "ADJUSTMENT") return { icon: Pencil, chip: "bg-amber-50 text-amber-600" };
+  return t.newQty > t.previousQty
+    ? { icon: Plus, chip: "bg-emerald-50 text-emerald-600" }
+    : { icon: Minus, chip: "bg-red-50 text-red-600" };
+}
 
 function movement(t: TransactionRow) {
   if (t.type === "TRANSFER") return `Moved ${t.quantity}`;
@@ -143,19 +157,27 @@ export default function InventoryPage() {
         description="See how much of each product you have, and add, remove or move it."
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             type="button"
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`rounded-lg border bg-white p-3 text-left transition-colors hover:border-primary ${
-              filter === f.id ? "border-primary ring-1 ring-primary" : ""
-            }`}
+            className={cn(
+              "flex items-center gap-3 rounded-2xl border bg-card p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md",
+              filter === f.id && "border-primary ring-2 ring-primary/30"
+            )}
           >
-            <div className="text-2xl font-semibold tabular-nums text-slate-900">{count(f.id)}</div>
-            <div className="text-xs text-slate-500">{f.label}</div>
+            <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", f.chip)}>
+              <f.icon className="h-6 w-6" />
+            </span>
+            <span>
+              <span className="block text-3xl font-bold leading-none tabular-nums text-slate-900">
+                {count(f.id)}
+              </span>
+              <span className="text-xs font-medium text-slate-500">{f.label}</span>
+            </span>
           </button>
         ))}
       </div>
@@ -166,137 +188,112 @@ export default function InventoryPage() {
         </p>
       )}
 
-      <Card>
-        <CardHeader>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input
-              placeholder="Search by name or SKU, or scan a barcode..."
-              className="pl-9"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Search products"
-            />
-          </div>
-        </CardHeader>
-        <CardContent>
-          {box && (
-            <div className="mb-3 rounded-md border border-primary bg-slate-50 p-3 text-xs">
-              <p className="font-mono font-semibold text-slate-900">{box.code}</p>
-              <p className="text-slate-700">
-                {box.product?.name} • {box.quantity} {box.product?.unitOfMeasure} •{" "}
-                {box.removedAt
-                  ? `Left stock on ${new Date(box.removedAt).toLocaleString()}`
-                  : `Should be in ${box.location?.warehouse.code} / ${box.location?.code}`}
-              </p>
-            </div>
-          )}
-          {isLoading ? (
-            <p className="py-6 text-center text-xs text-slate-500">Loading stock...</p>
-          ) : !shown.length ? (
-            <EmptyState
-              icon={Boxes}
-              title={products?.length ? "Nothing matches" : "No products yet"}
-              description={
-                products?.length
-                  ? "Try another search or filter."
-                  : "Add a product on the Products page first, then put its stock here."
-              }
-            />
-          ) : (
-            <ul className="divide-y">
-              {shown.map((p) => {
-                const status = statusOf(p);
-                const held = p.inventory.filter((i) => i.quantity > 0);
-                return (
-                  <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
-                    {p.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.imageUrl} alt="" className="h-12 w-12 rounded border object-cover" />
-                    ) : (
-                      <span className="flex h-12 w-12 items-center justify-center rounded border bg-slate-50">
-                        <Package className="h-5 w-5 text-slate-400" />
-                      </span>
-                    )}
-                    <div className="min-w-40 flex-1">
-                      <div className="text-sm font-medium text-slate-900">{p.name}</div>
-                      <div className="font-mono text-xs text-slate-500">{p.sku}</div>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {byWarehouse(p).map((w) => (
-                          <Link
-                            key={w.id}
-                            href={`/warehouses?warehouse=${w.id}&find=${encodeURIComponent(p.sku)}`}
-                            title="Show on map"
-                            className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-accent"
-                          >
-                            <MapPin className="h-3 w-3" />
-                            {w.code}: {w.quantity}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="w-28 text-right">
-                      <div className="text-xl font-semibold tabular-nums text-slate-900">
-                        {p.totalStock}
-                        <span className="ml-1 text-xs font-normal text-slate-500">
-                          {p.unitOfMeasure}
-                        </span>
-                      </div>
-                      {p.reservedStock > 0 && (
-                        <div className="text-[11px] text-slate-500">{p.reservedStock} reserved</div>
-                      )}
-                      <Badge variant={STATUS[status].badge}>{STATUS[status].label}</Badge>
-                    </div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-4 top-4 h-5 w-5 text-slate-400" />
+        <Input
+          placeholder="Search by name or SKU, or scan a barcode..."
+          className="h-12 rounded-xl pl-12 text-base"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search products"
+        />
+      </div>
+
+      {box && (
+        <div className="rounded-xl border border-primary bg-card p-4 text-sm">
+          <p className="font-mono font-semibold text-slate-900">{box.code}</p>
+          <p className="text-slate-700">
+            {box.product?.name} • {box.quantity} {box.product?.unitOfMeasure} •{" "}
+            {box.removedAt
+              ? `Left stock on ${new Date(box.removedAt).toLocaleString()}`
+              : `Should be in ${box.location?.warehouse.code} / ${box.location?.code}`}
+          </p>
+        </div>
+      )}
+
+      {isLoading ? (
+        <Loading />
+      ) : !shown.length ? (
+        <EmptyState
+          icon={Boxes}
+          title={products?.length ? "Nothing matches" : "No products yet"}
+          description={
+            products?.length
+              ? "Try another search or filter."
+              : "Add a product on the Products page first, then put its stock here."
+          }
+        />
+      ) : (
+        <div className="grid gap-4 2xl:grid-cols-2">
+          {shown.map((p) => {
+            const status = statusOf(p);
+            const held = p.inventory.filter((i) => i.quantity > 0);
+            return (
+              <Card key={p.id} className="overflow-hidden">
+                <div className="flex flex-wrap items-center gap-5 p-5">
+                  {p.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.imageUrl} alt="" className="h-28 w-28 rounded-xl border bg-slate-50 object-contain p-1" />
+                  ) : (
+                    <span className="flex h-28 w-28 items-center justify-center rounded-xl border bg-slate-50">
+                      <Package className="h-10 w-10 text-slate-300" />
+                    </span>
+                  )}
+                  <div className="min-w-44 flex-1 space-y-1.5">
+                    <p className="text-xl font-bold capitalize text-slate-900">{p.name}</p>
+                    <p className="font-mono text-sm text-slate-500">{p.sku}</p>
+                    <Badge variant={STATUS[status].badge}>{STATUS[status].label}</Badge>
                     <div className="flex flex-wrap gap-1.5">
-                      <Button size="sm" onClick={() => start(p, "INWARD")}>
-                        <Plus className="h-3.5 w-3.5" />
-                        Add
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!held.length}
-                        onClick={() => start(p, "OUTWARD")}
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                        Remove
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!held.length}
-                        onClick={() => start(p, "TRANSFER")}
-                      >
-                        <ArrowLeftRight className="h-3.5 w-3.5" />
-                        Move
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!held.length}
-                        onClick={() => start(p, "ADJUSTMENT")}
-                        title="Correct the count"
-                        aria-label={`Correct the count of ${p.name}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setLabels({ product: p })}
-                        title="Box codes and labels"
-                        aria-label={`Box codes of ${p.name}`}
-                      >
-                        <Tags className="h-3.5 w-3.5" />
-                      </Button>
+                      {byWarehouse(p).map((w) => (
+                        <Link
+                          key={w.id}
+                          href={`/warehouses?warehouse=${w.id}&find=${encodeURIComponent(p.sku)}`}
+                          title="Show on map"
+                          className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium text-slate-700 hover:border-primary hover:text-primary"
+                        >
+                          <MapPin className="h-3.5 w-3.5" />
+                          {w.code}: {w.quantity}
+                        </Link>
+                      ))}
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                  </div>
+                  <div className="min-w-32 rounded-xl bg-slate-50 px-5 py-3 text-center">
+                    <p className="text-4xl font-bold tabular-nums text-slate-900">{p.totalStock}</p>
+                    <p className="text-xs font-medium text-slate-500">{p.unitOfMeasure} in stock</p>
+                    {p.reservedStock > 0 && (
+                      <p className="text-xs text-amber-700">{p.reservedStock} reserved</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t bg-slate-50/60 px-5 py-3">
+                  <Button onClick={() => start(p, "INWARD")}>
+                    <Plus className="h-4 w-4" />
+                    Add stock
+                  </Button>
+                  <Button variant="outline" disabled={!held.length} onClick={() => start(p, "OUTWARD")}>
+                    <Minus className="h-4 w-4" />
+                    Remove
+                  </Button>
+                  <Button variant="outline" disabled={!held.length} onClick={() => start(p, "TRANSFER")}>
+                    <ArrowLeftRight className="h-4 w-4" />
+                    Move
+                  </Button>
+                  <div className="ml-auto flex gap-1">
+                    <Button variant="ghost" size="sm" disabled={!held.length} onClick={() => start(p, "ADJUSTMENT")}>
+                      <Pencil className="h-3.5 w-3.5" />
+                      Correct count
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setLabels({ product: p })}>
+                      <Tags className="h-3.5 w-3.5" />
+                      Labels
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       <Card>
         <CardHeader>
@@ -311,20 +308,29 @@ export default function InventoryPage() {
 ) : !txData?.transactions.length ? (
             <p className="text-xs text-slate-500">Nothing yet. Stock changes will be listed here.</p>
           ) : (
-            <ul className="max-h-96 divide-y overflow-y-auto text-xs">
-              {txData.transactions.map((t) => (
-                <li key={t.id} className="flex flex-wrap justify-between gap-2 py-2">
-                  <div>
-                    <span className="font-medium text-slate-900">{t.product.name}</span>{" "}
-                    <span className="text-slate-700">{movement(t)}</span>
-                    {t.reason && <span className="text-slate-500"> — {t.reason}</span>}
-                  </div>
-                  <div className="text-slate-500">
-                    {t.warehouse.code} • {t.performedBy?.name ?? "System"} •{" "}
-                    {new Date(t.createdAt).toLocaleString()}
-                  </div>
-                </li>
-              ))}
+            <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
+              {txData.transactions.map((t) => {
+                const { icon: Icon, chip } = look(t);
+                return (
+                  <li key={t.id} className="flex items-center gap-3 rounded-xl border p-3">
+                    <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", chip)}>
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900">{t.product.name}</p>
+                      <p className="text-xs text-slate-600">
+                        {movement(t)}
+                        {t.reason && ` — ${t.reason}`}
+                      </p>
+                    </div>
+                    <div className="text-right text-xs text-slate-500">
+                      <p className="font-medium text-slate-700">{t.warehouse.code}</p>
+                      <p>{t.performedBy?.name ?? "System"}</p>
+                      <p>{new Date(t.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>

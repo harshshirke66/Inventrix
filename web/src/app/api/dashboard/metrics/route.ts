@@ -11,6 +11,7 @@ export async function GET(request: Request) {
       recentTransactions,
       unreadAlerts,
       supplierCount,
+      archivedStock,
     ] = await Promise.all([
       prisma.product.findMany({
         where: { orgId: session.orgId, isArchived: false },
@@ -46,12 +47,17 @@ export async function GET(request: Request) {
         take: 10,
       }),
       prisma.supplier.count({ where: { orgId: session.orgId, isActive: true } }),
+      // Archiving a product leaves its boxes in the bins, so say how many those are.
+      prisma.inventory.aggregate({
+        where: { product: { orgId: session.orgId, isArchived: true } },
+        _sum: { quantity: true },
+      }),
     ]);
 
     let totalUnits = 0;
     let lowStockCount = 0;
     let outOfStockCount = 0;
-    const categoryTotals = new Map<string, number>();
+    const categoryTotals = new Map<string, { units: number; products: number }>();
 
     for (const p of products) {
       const qty = p.inventory.reduce((s, i) => s + i.quantity, 0);
@@ -67,7 +73,8 @@ export async function GET(request: Request) {
         lowStockCount += 1;
       }
       const catName = p.category?.name ?? "Uncategorized";
-      categoryTotals.set(catName, (categoryTotals.get(catName) ?? 0) + qty);
+      const total = categoryTotals.get(catName) ?? { units: 0, products: 0 };
+      categoryTotals.set(catName, { units: total.units + qty, products: total.products + 1 });
     }
 
     const totalCapacity = locations.reduce((s, l) => s + l.capacity, 0);
@@ -86,10 +93,11 @@ export async function GET(request: Request) {
         warehouseUtilizationPct:
           totalCapacity > 0 ? Math.round((totalOccupied / totalCapacity) * 100) : 0,
       },
-      stockByCategory: Array.from(categoryTotals.entries()).map(([category, units]) => ({
+      stockByCategory: Array.from(categoryTotals.entries()).map(([category, total]) => ({
         category,
-        units,
+        ...total,
       })),
+      archivedUnits: archivedStock._sum.quantity ?? 0,
       recentTransactions,
       alerts: unreadAlerts,
     });

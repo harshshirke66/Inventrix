@@ -286,7 +286,7 @@ export function StockDialog({
               onChange={(e) => setQuantity(e.target.value)}
             />
             <select
-              className="h-9 w-28 shrink-0 rounded-md border border-input bg-card px-2 text-sm"
+              className="h-10 w-28 shrink-0 rounded-md border border-input bg-card px-2 text-sm"
               aria-label="Quantity unit"
               value={unit}
               onChange={(e) => setUnit(e.target.value)}

@@ -356,7 +356,7 @@ export default function VendorsPage() {
               ))}
             </div>
             <p className="text-xs text-slate-500">
-              When goods arrive, receive them into a bin on the AI Procurement page.
+              When goods arrive, receive them into a bin on the Restock & Receive page.
             </p>
           </>
         ))}
