@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { documentLinks } from "@/lib/documents";
 import { apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 
 /** The signed-in vendor's own orders. Nothing else of the buyer's is returned. */
@@ -34,7 +35,11 @@ export async function GET(request: Request) {
         },
       },
     });
-    return apiSuccess({ orders });
+    return apiSuccess({
+      orders: await Promise.all(
+        orders.map(async (o) => ({ ...o, documents: await documentLinks(o) }))
+      ),
+    });
   } catch (error) {
     return handleApiError(error);
   }

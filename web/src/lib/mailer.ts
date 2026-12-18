@@ -148,6 +148,8 @@ export interface OrderMail {
   /** YYYY-MM-DD the goods are needed by. */
   deadline?: string;
   notes?: string;
+  /** Where the vendor can read and print the purchase order. */
+  documentUrl?: string;
 }
 
 export function buildOrderMail(order: OrderMail, logoUrl: string) {
@@ -188,6 +190,7 @@ export function buildOrderMail(order: OrderMail, logoUrl: string) {
     </table>
     ${needed ? `<p style="margin:16px 0 0;padding:12px 16px;background:#fdecee;border-radius:10px;font-weight:bold;color:#da1b2c">Deliver by ${needed}</p>` : ""}
     ${notes ? `<p style="margin:16px 0 0"><strong>Note from buyer:</strong> ${escapeHtml(notes)}</p>` : ""}
+    ${order.documentUrl ? `<p style="margin:20px 0 0"><a href="${escapeHtml(order.documentUrl)}" style="display:inline-block;background:#da1b2c;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px">View purchase order</a></p>` : ""}
     <p style="margin:20px 0 0">Open the <strong>INVENTRIX phone app</strong> and sign in as <strong>Vendor</strong> to update the dispatch.</p>
   </td></tr>
   <tr><td style="border-top:1px solid #e4e8ef;padding:16px 32px;font-size:12px;color:#667085;text-align:center">
@@ -210,6 +213,7 @@ export function buildOrderMail(order: OrderMail, logoUrl: string) {
       ...lines.map((line) => `- ${line.product}: ${line.amount}`),
       ...(needed ? ["", `Deliver by: ${needed}`] : []),
       ...(notes ? ["", `Note: ${notes}`] : []),
+      ...(order.documentUrl ? ["", `Purchase order: ${order.documentUrl}`] : []),
       "",
       "Open the INVENTRIX phone app and sign in as Vendor to update the dispatch.",
     ].join("\n"),
@@ -233,6 +237,48 @@ export async function sendOrderMail(
     return true;
   } catch (error) {
     console.error("Order email failed:", error instanceof Error ? error.message : error);
+    return false;
+  } finally {
+    mailer.close();
+  }
+}
+
+/** Sends the vendor their copies once goods have left. A mail problem changes nothing else. */
+export async function sendDocumentsMail({
+  to,
+  name,
+  poNumber,
+  documents,
+}: {
+  to: string;
+  name: string;
+  poNumber: string;
+  documents: Array<{ title: string; url: string }>;
+}) {
+  if (!isMailConfigured()) return false;
+  const mailer = createTransport();
+  const configured = process.env.SMTP_FROM || process.env.SMTP_USER || "";
+  try {
+    await mailer.sendMail({
+      from: { name: "INVENTRIX", address: /<([^>]+)>/.exec(configured)?.[1] ?? configured.trim() },
+      to: { name, address: to },
+      subject: `Documents for order ${poNumber}`,
+      html: `<div style="font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#111a2e">
+<p>Hello <strong>${escapeHtml(name)}</strong>,</p>
+<p>Your dispatch for order ${escapeHtml(poNumber)} is recorded. Your documents are ready:</p>
+<ul>${documents.map((d) => `<li style="padding:4px 0"><a href="${escapeHtml(d.url)}">${escapeHtml(d.title)}</a></li>`).join("")}</ul>
+<p style="color:#667085;font-size:12px">Open a document and choose Print / Save as PDF.</p>
+</div>`,
+      text: [
+        `Hello ${name},`,
+        "",
+        `Your documents for order ${poNumber}:`,
+        ...documents.map((d) => `${d.title}: ${d.url}`),
+      ].join("\n"),
+    });
+    return true;
+  } catch (error) {
+    console.error("Documents email failed:", error instanceof Error ? error.message : error);
     return false;
   } finally {
     mailer.close();

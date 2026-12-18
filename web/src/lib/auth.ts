@@ -11,7 +11,7 @@ export interface SessionPayload {
   role: UserRole;
 }
 
-function getJwtSecret(): Uint8Array {
+export function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
   if (!secret || secret.length < 16) {
     if (process.env.NODE_ENV === "production") {

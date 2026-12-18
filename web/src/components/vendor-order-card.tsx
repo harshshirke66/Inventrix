@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { CalendarClock, Check, ChevronDown, Phone, PhoneCall, Truck } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, FileText, Phone, PhoneCall, Truck } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { daysLate, dispatchProgress } from "@/lib/order-progress";
 import { describeQuantity } from "@/lib/packing";
@@ -20,6 +20,7 @@ export interface Order {
   vendorNote: string | null;
   vendorUpdatedAt: string | null;
   supplier: { name: string };
+  documents: Array<{ kind: string; title: string; path: string }>;
   items: Array<{
     id: string;
     quantity: number;
@@ -186,6 +187,24 @@ export function VendorOrderCard({ order }: { order: Order }) {
             {order.vendorNote}
           </p>
         )}
+
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Documents</p>
+          <div className="flex flex-wrap gap-2">
+            {order.documents.map((d) => (
+              <a
+                key={d.kind}
+                href={d.path}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-primary hover:text-primary"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {d.title}
+              </a>
+            ))}
+          </div>
+        </div>
 
         {!received && (
           <div className="flex flex-wrap items-center gap-3 border-t pt-4">

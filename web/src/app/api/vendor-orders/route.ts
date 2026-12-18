@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { documentLinks, publicOrigin } from "@/lib/documents";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { sendOrderMail } from "@/lib/mailer";
 import { describeQuantity, PACK_TYPES } from "@/lib/packing";
@@ -35,7 +36,11 @@ export async function GET(request: Request) {
         },
       },
     });
-    return apiSuccess({ orders });
+    return apiSuccess({
+      orders: await Promise.all(
+        orders.map(async (o) => ({ ...o, documents: await documentLinks(o) }))
+      ),
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -121,6 +126,9 @@ export async function POST(request: Request) {
             poNumber,
             deadline,
             notes: notes || undefined,
+            documentUrl:
+              publicOrigin(request.url) +
+              (await documentLinks({ id: order.id, status: "SENT", items: [] }))[0]!.path,
             lines: items.map((i) => {
               const p = byId.get(i.productId)!;
               return {

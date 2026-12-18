@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Pressable, RefreshControl, Text, View } from "react-native";
+import { Linking, Pressable, RefreshControl, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, API_URL } from "./api";
 import { useAuth } from "./auth";
 import { daysFromNow, daysLate, shortDate } from "./orders";
 import { describeQuantity, packName } from "./packing";
@@ -18,6 +18,7 @@ interface Order {
   expectedAt: string | null;
   deadlineAt: string | null;
   vendorNote: string | null;
+  documents?: Array<{ kind: string; title: string; path: string }>;
   items: Array<{
     id: string;
     quantity: number;
@@ -224,6 +225,17 @@ function OrderCard({ order }: { order: Order }) {
 
       {order.vendorNote && !editing && <Text style={styles.muted}>Your note: {order.vendorNote}</Text>}
       {save.isSuccess && !editing && <Message text="Sent to the buyer." />}
+
+      {!editing &&
+        order.documents?.map((d) => (
+          <Button
+            key={d.kind}
+            title={d.title}
+            icon="document-text-outline"
+            outline
+            onPress={() => void Linking.openURL(API_URL + d.path)}
+          />
+        ))}
 
       {open && !editing && (
         <Button

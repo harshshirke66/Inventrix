@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { callInstructions, liveModel } from "@/lib/order-calls";
+import { mailDispatchDocuments } from "@/lib/documents";
 import { dispatchUpdates, summarizeCall } from "@/lib/call-summary";
 
 const bodySchema = z.discriminatedUnion("action", [
@@ -137,6 +138,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }),
       ]);
     }
+    if (dispatched.length) await mailDispatchDocuments(call.orderId, request.url);
     return apiSuccess({ summary: result?.summary ?? null });
   } catch (error) {
     return handleApiError(error);

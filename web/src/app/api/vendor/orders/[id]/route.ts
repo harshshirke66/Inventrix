@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { dispatchProgress } from "@/lib/order-progress";
+import { mailDispatchDocuments } from "@/lib/documents";
 
 const updateSchema = z.object({
   items: z
@@ -28,6 +29,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (order.status !== "SENT" && order.status !== "APPROVED") {
       return apiError("This order can no longer be changed", 409);
     }
+    const before = dispatchProgress(order.items).dispatched;
     const lines = new Map(order.items.map((i) => [i.id, i]));
     for (const { id: itemId, dispatched } of body.items) {
       const line = lines.get(itemId);
@@ -66,6 +68,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         },
       }),
     ]);
+    if (progress.dispatched > before) await mailDispatchDocuments(id, request.url);
     return apiSuccess({ progress });
   } catch (error) {
     return handleApiError(error);
