@@ -16,10 +16,12 @@ def verify_internal_key(x_ai_key: str | None = Header(default=None)) -> None:
 from app.routers.optimization import router as optimization_router  # noqa: E402
 from app.routers.vision import router as vision_router  # noqa: E402
 from app.routers.voice import router as voice_router  # noqa: E402
+from app.routers.misplaced import router as misplaced_router  # noqa: E402
 
 app.include_router(optimization_router)
 app.include_router(voice_router)
 app.include_router(vision_router)
+app.include_router(misplaced_router)
 
 
 @app.get("/health")
