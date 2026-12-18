@@ -1,153 +1,418 @@
 "use client";
 
-import { caption, ELEMENT_STYLES } from "@/components/floor-plan";
-import { buildBlocks, paintOrder, project, type Block } from "@/lib/floor-3d";
-import { isStorage, type WarehouseLayout } from "@/lib/warehouse-layout";
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { Box, Expand, Grid2x2, Pause, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ELEMENT_STYLES } from "@/components/floor-plan";
+import { floorDepth, positionFromCentre, SCENE_WIDTH } from "@/lib/floor-3d";
+import { buildScene, type BuiltScene } from "@/lib/floor-scene";
+import { isStorage, type LayoutElement, type WarehouseLayout } from "@/lib/warehouse-layout";
 
 interface FloorPlan3DProps {
   layout: WarehouseLayout;
-  turns?: number;
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
+  /** Pass to allow dragging items across the floor. */
+  onMove?: (id: string, x: number, y: number) => void;
+  /** Occupancy percentage per rack label. */
   occupancy?: Record<string, number>;
 }
 
-type Point = [number, number];
+interface Stage {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  controls: OrbitControls;
+  built: BuiltScene | null;
+  hover: THREE.Box3Helper;
+  selection: THREE.Box3Helper;
+  /** Where the camera is gliding to, if anywhere. */
+  flight: { position: THREE.Vector3; target: THREE.Vector3 } | null;
+}
 
-const points = (list: Point[]) => list.map((p) => p.join(",")).join(" ");
-const mix = (a: Point, b: Point, t: number): Point => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-];
+const FOV = 40;
 
-export function FloorPlan3D({
-  layout,
-  turns = 0,
-  selectedId,
-  onSelect,
-  occupancy,
-}: FloorPlan3DProps) {
-  const { width, depth, blocks } = buildBlocks(layout, turns);
-  const flat = blocks
-    .filter((b) => b.height === 0)
-    .sort((a, b) => Number(a.element.type === "lane") - Number(b.element.type === "lane"));
-  const solid = paintOrder(blocks.filter((b) => b.height > 0));
+/** A camera position from which the whole floor, and the trucks around it, fit the canvas. */
+function viewpoint(layout: WarehouseLayout, kind: "angle" | "top", aspect: number) {
+  const halfWidth = SCENE_WIDTH / 2 + 4;
+  const halfDepth = floorDepth(layout) / 2 + 8;
+  const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+  const target = new THREE.Vector3(0, 0, kind === "top" ? 0 : 3);
+  if (kind === "top") {
+    const height = Math.max(halfWidth / (tan * aspect), halfDepth / tan) * 1.05;
+    return { position: new THREE.Vector3(0, height, 0.1), target };
+  }
+  const distance = Math.max(halfWidth / (tan * aspect), halfDepth / tan) * 1.08;
+  const direction = new THREE.Vector3(-0.22, 0.72, 0.66).normalize();
+  return { position: target.clone().addScaledVector(direction, distance), target };
+}
 
-  const tallest = Math.max(20, ...solid.map((b) => b.height));
-  const left = project(0, depth)[0] - 10;
-  const right = project(width, 0)[0] + 10;
-  const top = -tallest - 10;
-  const bottom = project(width, depth)[1] + 10;
+export default function FloorPlan3D(props: FloorPlan3DProps) {
+  const { layout, selectedId, occupancy, onMove } = props;
+  const frame = useRef<HTMLDivElement>(null);
+  const mount = useRef<HTMLDivElement>(null);
+  const stage = useRef<Stage | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const [failed, setFailed] = useState(false);
+  const [spin, setSpin] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
 
-  const quad = (x1: number, y1: number, x2: number, y2: number, z: number) =>
-    points([project(x1, y1, z), project(x2, y1, z), project(x2, y2, z), project(x1, y2, z)]);
+  const find = (id: string | null | undefined) => layout.elements.find((e) => e.id === id);
+  const activeId = selectedId ?? picked;
+  const active = find(activeId);
+  const hovered = find(tip?.id);
 
-  /** One visible side from floor point a to b, with shelf levels and bay dividers. */
-  function side(block: Block, a: Point, b: Point, shade: number, key: string) {
-    const { element, height } = block;
-    const up = (p: Point): Point => [p[0], p[1] - height];
-    const storage = isStorage(element.type);
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const bays = storage ? Math.max(1, Math.min(12, Math.round(length / 35))) : 1;
-    const levels = storage && element.type !== "pallet" ? Math.min(element.shelves, 8) : 1;
-    const face = points([a, b, up(b), up(a)]);
+  // One renderer for the life of the component; layout changes only swap the meshes.
+  useEffect(() => {
+    const host = mount.current!;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.touchAction = "none";
+    host.appendChild(renderer.domElement);
 
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#eef2f7");
+    scene.add(new THREE.HemisphereLight("#ffffff", "#a8a29e", 1.7));
+    const sun = new THREE.DirectionalLight("#fff7ed", 1.9);
+    sun.position.set(40, 80, 30);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0005;
+    Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, far: 220 });
+    scene.add(sun);
+
+    const camera = new THREE.PerspectiveCamera(FOV, 16 / 10, 0.5, 1000);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    controls.minDistance = 12;
+    controls.maxDistance = 450;
+    controls.autoRotateSpeed = 1.2;
+
+    const outline = (color: string) => {
+      const helper = new THREE.Box3Helper(new THREE.Box3(), color);
+      helper.visible = false;
+      scene.add(helper);
+      return helper;
+    };
+    const current: Stage = {
+      scene,
+      camera,
+      renderer,
+      controls,
+      built: null,
+      hover: outline("#0ea5e9"),
+      selection: outline("#e11d48"),
+      flight: null,
+    };
+    stage.current = current;
+
+    const resize = () => {
+      const width = host.clientWidth;
+      const height = host.clientHeight;
+      if (!width || !height) return;
+      renderer.setSize(width, height, false);
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+
+    const start = viewpoint(latest.current.layout, "angle", camera.aspect);
+    camera.position.copy(start.position);
+    controls.target.copy(start.target);
+    // Dragging the view cancels any glide in progress.
+    controls.addEventListener("start", () => (current.flight = null));
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let press: { x: number; y: number; id: string | null } | null = null;
+    let drag: { id: string; group: THREE.Group; offset: THREE.Vector3; moved: boolean } | null =
+      null;
+
+    const aim = (event: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(pointer, camera);
+      return rect;
+    };
+    const elementAt = (): string | null => {
+      const groups = [...(current.built?.elements.values() ?? [])];
+      for (const hit of raycaster.intersectObjects(groups, true)) {
+        let node: THREE.Object3D | null = hit.object;
+        while (node && !node.userData.elementId) node = node.parent;
+        if (node) return node.userData.elementId as string;
+      }
+      return null;
+    };
+    const floorPoint = () => raycaster.ray.intersectPlane(floor, new THREE.Vector3());
+
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      aim(event);
+      const id = elementAt();
+      press = { x: event.clientX, y: event.clientY, id };
+      const group = id ? current.built?.elements.get(id) : undefined;
+      const point = floorPoint();
+      // Only the already selected item drags, so the view can still be turned from anywhere else.
+      if (id && group && point && latest.current.onMove && id === latest.current.selectedId) {
+        drag = { id, group, offset: group.position.clone().sub(point), moved: false };
+        controls.enabled = false;
+      }
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      const rect = aim(event);
+      if (drag) {
+        const point = floorPoint();
+        if (point && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4) {
+          drag.moved = true;
+          drag.group.position.set(point.x + drag.offset.x, 0, point.z + drag.offset.z);
+          meshBounds(drag.group, current.selection.box);
+        }
+        setTip(null);
+        return;
+      }
+      if (event.buttons) {
+        setTip(null);
+        return;
+      }
+      const id = elementAt();
+      const group = id ? current.built?.elements.get(id) : undefined;
+      current.hover.visible = Boolean(group);
+      if (group) meshBounds(group, current.hover.box);
+      renderer.domElement.style.cursor = id ? "pointer" : "grab";
+      setTip(id ? { id, x: event.clientX - rect.left, y: event.clientY - rect.top } : null);
+    };
+
+    const onUp = (event: PointerEvent) => {
+      controls.enabled = true;
+      const { layout: now, onMove: move, onSelect } = latest.current;
+      if (drag?.moved) {
+        const element = now.elements.find((e) => e.id === drag!.id);
+        if (element) {
+          const next = positionFromCentre(now, element, drag.group.position.x, drag.group.position.z);
+          move?.(element.id, next.x, next.y);
+        }
+      } else if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 4) {
+        setPicked(press.id);
+        onSelect?.(press.id);
+      }
+      drag = null;
+      press = null;
+    };
+
+    const onLeave = () => {
+      current.hover.visible = false;
+      setTip(null);
+    };
+
+    const canvas = renderer.domElement;
+    // Capture phase so a drag can switch the orbit controls off before they react.
+    canvas.addEventListener("pointerdown", onDown, true);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointerleave", onLeave);
+
+    renderer.setAnimationLoop((time) => {
+      if (current.flight) {
+        camera.position.lerp(current.flight.position, 0.12);
+        controls.target.lerp(current.flight.target, 0.12);
+        if (camera.position.distanceTo(current.flight.position) < 0.3) current.flight = null;
+      }
+      current.built?.animate(time / 1000);
+      controls.update();
+      renderer.render(scene, camera);
+    });
+
+    return () => {
+      renderer.setAnimationLoop(null);
+      observer.disconnect();
+      controls.dispose();
+      current.built?.dispose();
+      current.hover.dispose();
+      current.selection.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+      stage.current = null;
+    };
+  }, []);
+
+  const occupancyKey = JSON.stringify(occupancy ?? null);
+  useEffect(() => {
+    const current = stage.current;
+    if (!current) return;
+    if (current.built) {
+      current.scene.remove(current.built.root);
+      current.built.dispose();
+    }
+    current.built = buildScene(layout, occupancy);
+    current.scene.add(current.built.root);
+    current.hover.visible = false;
+    // occupancy is compared by value, as callers build a new object on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, occupancyKey]);
+
+  useEffect(() => {
+    const current = stage.current;
+    if (!current) return;
+    const group = activeId ? current.built?.elements.get(activeId) : undefined;
+    current.selection.visible = Boolean(group);
+    if (group) meshBounds(group, current.selection.box);
+  }, [activeId, layout, occupancyKey]);
+
+  useEffect(() => {
+    if (stage.current) stage.current.controls.autoRotate = spin;
+  }, [spin]);
+
+  function flyTo(kind: "angle" | "top") {
+    const current = stage.current;
+    if (current) current.flight = viewpoint(layout, kind, current.camera.aspect);
+    setSpin(false);
+  }
+
+  function focus(element: LayoutElement) {
+    const current = stage.current;
+    const group = current?.built?.elements.get(element.id);
+    if (!current || !group) return;
+    const bounds = meshBounds(group, new THREE.Box3());
+    const target = bounds.getCenter(new THREE.Vector3());
+    const size = Math.max(14, bounds.getSize(new THREE.Vector3()).length() * 1.4);
+    const direction = current.camera.position.clone().sub(current.controls.target).normalize();
+    current.flight = { target, position: target.clone().addScaledVector(direction, size) };
+    setSpin(false);
+  }
+
+  function details(element: LayoutElement) {
+    const used = isStorage(element.type) ? occupancy?.[element.label] : undefined;
     return (
-      <g key={key}>
-        <polygon points={face} fill={ELEMENT_STYLES[element.type].fill} />
-        <polygon points={face} fill="#0f172a" opacity={shade} />
-        <g stroke={ELEMENT_STYLES[element.type].stroke} strokeWidth={1}>
-          {Array.from({ length: levels - 1 }, (_, i) => {
-            const lift = (height * (i + 1)) / levels;
-            return <line key={i} x1={a[0]} y1={a[1] - lift} x2={b[0]} y2={b[1] - lift} />;
-          })}
-          {Array.from({ length: bays - 1 }, (_, i) => {
-            const foot = mix(a, b, (i + 1) / bays);
-            return (
-              <line key={`b${i}`} x1={foot[0]} y1={foot[1]} x2={foot[0]} y2={foot[1] - height} />
-            );
-          })}
-        </g>
-        <polygon points={face} fill="none" stroke={ELEMENT_STYLES[element.type].stroke} />
-      </g>
+      <>
+        <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+          <span
+            className="h-2.5 w-2.5 rounded-sm"
+            style={{ background: ELEMENT_STYLES[element.type].stroke }}
+          />
+          {element.name || element.label}
+        </div>
+        <div className="text-slate-500">{ELEMENT_STYLES[element.type].label}</div>
+        {isStorage(element.type) && (
+          <div className="tabular-nums text-slate-700">
+            {element.shelves} shelves × {element.bins} = {element.shelves * element.bins} bins
+          </div>
+        )}
+        {used !== undefined && (
+          <div className="mt-1 w-32">
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+              <div
+                className={used >= 90 ? "h-full bg-red-500" : "h-full bg-emerald-500"}
+                style={{ width: `${used}%` }}
+              />
+            </div>
+            <div className="tabular-nums text-slate-700">{used}% full</div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (failed) {
+    return (
+      <p className="rounded-md border bg-slate-50 p-4 text-xs text-slate-600">
+        3D view needs WebGL, which this browser has turned off. Use the 2D map.
+      </p>
     );
   }
 
   return (
-    <svg
-      viewBox={`${left} ${top} ${right - left} ${bottom - top}`}
-      className="w-full rounded-md border bg-white"
-      onClick={() => onSelect?.(null)}
-      role="img"
-      aria-label="Warehouse 3D view"
-    >
-      <polygon points={quad(0, 0, width, depth, 0)} fill="#f8fafc" stroke="#64748b" />
-      {flat.map((b) => {
-        const style = ELEMENT_STYLES[b.element.type];
-        const [cx, cy] = project((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
-        return (
-          <g key={b.element.id} data-element={b.element.label}>
-            <polygon
-              points={quad(b.x1, b.y1, b.x2, b.y2, 0)}
-              fill={style.fill}
-              stroke={style.stroke}
-              opacity={b.element.type === "lane" ? 0.8 : 0.7}
-            />
-            {b.element.type === "area" && (
-              <text x={cx} y={cy} fontSize={13} fill="#475569" textAnchor="middle">
-                {caption(b.element)}
-              </text>
-            )}
-          </g>
-        );
-      })}
-      {solid.map((block) => {
-        const { element, x1, y1, x2, y2, height } = block;
-        const style = ELEMENT_STYLES[element.type];
-        const used = isStorage(element.type) ? occupancy?.[element.label] : undefined;
-        const fill =
-          used === undefined || used < 70 ? style.fill : used < 90 ? "#fde68a" : "#fecaca";
-        const [cx, cy] = project((x1 + x2) / 2, (y1 + y2) / 2, height);
-        const showLabel = element.type !== "conveyor";
-        return (
-          <g
-            key={element.id}
-            data-element={element.label}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect?.(element.id);
-            }}
-            style={{ cursor: onSelect ? "pointer" : "default" }}
-          >
-            <title>
-              {`${element.name || element.label} (${style.label})` +
-                (used === undefined ? "" : ` • ${used}% full`)}
-            </title>
-            {side(block, project(x1, y2), project(x2, y2), 0.12, "front")}
-            {side(block, project(x2, y2), project(x2, y1), 0.25, "right")}
-            <polygon
-              points={quad(x1, y1, x2, y2, height)}
-              fill={fill}
-              stroke={style.stroke}
-              strokeWidth={element.id === selectedId ? 4 : 1}
-            />
-            {showLabel && (
-              <text
-                x={cx}
-                y={cy}
-                fontSize={16}
-                fill="#0f172a"
-                textAnchor="middle"
-                dominantBaseline="central"
-                style={{ userSelect: "none" }}
-              >
-                {element.label}
-                {used === undefined ? "" : ` ${used}%`}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+    <div ref={frame} className="relative overflow-hidden rounded-lg border bg-slate-100">
+      <div
+        ref={mount}
+        className="h-[min(70vh,560px)] min-h-[320px] w-full [:fullscreen_&]:h-screen"
+        role="img"
+        aria-label="Interactive 3D view of the warehouse"
+      />
+
+      <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
+        <Button type="button" size="sm" variant="secondary" onClick={() => flyTo("angle")}>
+          <Box className="h-3.5 w-3.5" />
+          Angle
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => flyTo("top")}>
+          <Grid2x2 className="h-3.5 w-3.5" />
+          Top
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => setSpin((s) => !s)}>
+          {spin ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {spin ? "Stop tour" : "Tour"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          aria-label="Full screen"
+          onClick={() =>
+            void (document.fullscreenElement
+              ? document.exitFullscreen()
+              : frame.current?.requestFullscreen())
+          }
+        >
+          <Expand className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+
+      {active && (
+        <div className="absolute right-2 top-2 space-y-1 rounded-md border bg-white/95 p-2.5 text-[11px] shadow-sm">
+          {details(active)}
+          <Button type="button" size="sm" variant="outline" onClick={() => focus(active)}>
+            Zoom to it
+          </Button>
+        </div>
+      )}
+
+      {tip && hovered && hovered.id !== activeId && (
+        <div
+          className="pointer-events-none absolute z-10 rounded-md border bg-white/95 p-2 text-[11px] shadow-md"
+          style={{ left: tip.x + 14, top: tip.y + 14 }}
+        >
+          {details(hovered)}
+        </div>
+      )}
+
+      <p className="pointer-events-none absolute bottom-1.5 left-2 rounded bg-white/80 px-1.5 text-[10px] text-slate-600">
+        Drag: rotate • Scroll: zoom • Right-drag: pan • Click: details
+        {onMove ? " • Drag the selected item to move it" : ""}
+      </p>
+    </div>
   );
+}
+
+/** Bounds of an element's solid parts, without its floating label, for outlines and framing. */
+function meshBounds(group: THREE.Group, bounds: THREE.Box3): THREE.Box3 {
+  bounds.makeEmpty();
+  group.updateWorldMatrix(true, true);
+  group.traverse((node) => {
+    if (node instanceof THREE.Mesh) bounds.expandByObject(node);
+  });
+  return bounds;
 }

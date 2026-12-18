@@ -6,7 +6,7 @@ import {
   layoutProblem,
   normalizeLayout,
 } from "../warehouse-layout";
-import { buildBlocks, paintOrder } from "../floor-3d";
+import { footprint, nearestWall, positionFromCentre } from "../floor-3d";
 
 describe("Warehouse floor layout", () => {
   it("cleans model output and numbers racks in walking order", () => {
@@ -98,22 +98,17 @@ describe("Warehouse floor layout", () => {
     assert.equal(layout.aspect, 2.02);
   });
 
-  it("paints far blocks first and keeps blocks on the floor when rotated", () => {
+  it("maps the plan into 3D and back when an item is dragged", () => {
     const layout = normalizeLayout({
       aspect: 2,
-      elements: [
-        { type: "rack", x: 60, y: 10, w: 10, h: 80 },
-        { type: "rack", x: 0, y: 0, w: 50, h: 5 },
-      ],
+      elements: [{ type: "rack", x: 60, y: 10, w: 10, h: 40 }],
     });
-    for (let turns = 0; turns < 4; turns++) {
-      const { width, depth, blocks } = buildBlocks(layout, turns);
-      for (const b of blocks) {
-        assert.ok(b.x1 >= 0 && b.y1 >= 0 && b.x2 <= width + 0.01 && b.y2 <= depth + 0.01);
-        assert.ok(b.x2 > b.x1 && b.y2 > b.y1);
-      }
-    }
-    const order = paintOrder(buildBlocks(layout, 0).blocks).map((b) => b.element.w);
-    assert.deepEqual(order, [50, 10]);
+    const rack = layout.elements[0]!;
+    const f = footprint(layout, rack);
+    assert.deepEqual(Object.values(f).map(Math.round), [15, -10, 10, 20]);
+    assert.deepEqual(positionFromCentre(layout, rack, f.x, f.z), { x: 60, y: 10 });
+    assert.deepEqual(positionFromCentre(layout, rack, 500, -500), { x: 90, y: 0 });
+    assert.equal(nearestWall(rack), "north");
+    assert.equal(nearestWall({ ...rack, x: 0, y: 30 }), "west");
   });
 });

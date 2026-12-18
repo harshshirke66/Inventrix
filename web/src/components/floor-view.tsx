@@ -1,15 +1,19 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState, type ComponentProps } from "react";
-import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FloorPlan } from "@/components/floor-plan";
-import { FloorPlan3D } from "@/components/floor-plan-3d";
 
-/** The floor map with a 2D / 3D switch. Dragging works in 2D. */
+/** Loaded on demand: it needs WebGL and is by far the largest part of this page. */
+const FloorPlan3D = dynamic(() => import("@/components/floor-plan-3d"), {
+  ssr: false,
+  loading: () => <div className="h-[320px] animate-pulse rounded-lg border bg-slate-100" />,
+});
+
+/** The floor map with a 2D / 3D switch. */
 export function FloorView(props: ComponentProps<typeof FloorPlan>) {
   const [view, setView] = useState<"2D" | "3D">("2D");
-  const [turns, setTurns] = useState(0);
 
   return (
     <div className="space-y-2">
@@ -26,14 +30,8 @@ export function FloorView(props: ComponentProps<typeof FloorPlan>) {
             {option}
           </Button>
         ))}
-        {view === "3D" && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setTurns((t) => t + 1)}>
-            <RotateCw className="h-3 w-3" />
-            Rotate
-          </Button>
-        )}
       </div>
-      {view === "2D" ? <FloorPlan {...props} /> : <FloorPlan3D {...props} turns={turns} />}
+      {view === "2D" ? <FloorPlan {...props} /> : <FloorPlan3D {...props} />}
     </div>
   );
 }
