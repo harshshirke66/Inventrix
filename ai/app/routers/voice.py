@@ -488,6 +488,31 @@ def twilio_speech_respond(SpeechResult: str = Form(default="")) -> Response:
     return Response(content=xml, media_type="application/xml")
 
 
+@router.api_route("/exotel/greeting", methods=["GET", "POST"])
+def exotel_dynamic_greeting(
+    CustomField: str = "",
+) -> Response:
+    fields = dict(
+        item.split("=", 1) for item in CustomField.split("|") if "=" in item
+    )
+    sku = fields.get("sku", "inventory item")
+    qty = fields.get("qty", "50")
+    purpose = fields.get("purpose", "PURCHASE_QUOTE")
+
+    if purpose == "DELIVERY_FOLLOWUP":
+        text = (
+            f"Hello, this is INVENTRIX calling regarding your active purchase order for "
+            f"{qty} units of SKU {sku}. Could you confirm the dispatch status and expected delivery date?"
+        )
+    else:
+        text = (
+            f"Hello, this is INVENTRIX, an automated procurement assistant. We are looking to procure "
+            f"{qty} units of SKU {sku}. Could you confirm your available quantity, unit price, "
+            f"minimum order quantity, and delivery timeline?"
+        )
+    return Response(content=text, media_type="text/plain")
+
+
 @router.api_route("/exotel/passthru", methods=["GET", "POST"])
 def exotel_passthru(
     CallSid: str = "",
