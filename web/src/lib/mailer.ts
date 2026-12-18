@@ -6,8 +6,8 @@ export interface Invite {
   password: string;
 }
 
-export const isMailConfigured = () =>
-  Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+/** A Gmail address and app password are enough; SMTP_HOST is for other providers. */
+export const isMailConfigured = () => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -89,7 +89,7 @@ function createTransport(): Transporter {
   return nodemailer.createTransport({
     pool: true,
     maxConnections: 3,
-    host: process.env.SMTP_HOST,
+    host: process.env.SMTP_HOST || "smtp.gmail.com",
     port,
     secure: port === 465,
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },

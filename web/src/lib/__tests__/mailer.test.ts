@@ -47,7 +47,8 @@ test("a failed send is reported as not sent instead of throwing", async () => {
 });
 
 test("nothing is sent when SMTP is not set up", async () => {
-  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASS;
   const sent = await sendInvites([invite], "https://example.com/login");
   assert.equal(sent.size, 0);
 });
