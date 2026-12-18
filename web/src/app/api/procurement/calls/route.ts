@@ -161,14 +161,6 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = initiateCallsSchema.parse(body);
 
-    const voiceProvider = (process.env.VOICE_PROVIDER || "simulator").toLowerCase();
-    if (voiceProvider === "exotel") {
-      return apiError(
-        "Exotel credentials are not configured. Set VOICE_PROVIDER=simulator for demo calling.",
-        501
-      );
-    }
-
     if (parsed.callPurpose === "DELIVERY_FOLLOWUP") {
       const po = await prisma.purchaseOrder.findUnique({
         where: { id: parsed.purchaseOrderId },

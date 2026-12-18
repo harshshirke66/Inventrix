@@ -353,9 +353,63 @@ def initiate_supplier_call(payload: SupplierCallRequest) -> CallResponse:
         )
 
     if provider == "exotel":
-        raise HTTPException(
-            status_code=501,
-            detail="Exotel credentials not configured. Set VOICE_PROVIDER=simulator for demo calling.",
+        if not (
+            settings.exotel_api_key
+            and settings.exotel_api_token
+            and settings.exotel_sid
+            and settings.exotel_caller_id
+            and settings.exotel_app_id
+        ):
+            raise HTTPException(
+                status_code=501,
+                detail="Exotel credentials or EXOTEL_APP_ID not configured.",
+            )
+        flow_url = f"http://my.exotel.com/{settings.exotel_sid}/exoml/start_voice/{settings.exotel_app_id}"
+        endpoint = f"https://{settings.exotel_subdomain}/v1/Accounts/{settings.exotel_sid}/Calls/connect.json"
+        form_data = {
+            "From": payload.phone_number,
+            "CallerId": settings.exotel_caller_id.replace("-", ""),
+            "Url": flow_url,
+            "CustomField": f"sku={payload.product_sku}|qty={payload.requested_qty}|purpose={payload.call_purpose}",
+        }
+        if settings.public_ai_url:
+            form_data["StatusCallback"] = f"{settings.public_ai_url.rstrip('/')}/voice/exotel/status"
+
+        res = httpx.post(
+            endpoint,
+            auth=(settings.exotel_api_key, settings.exotel_api_token),
+            data=form_data,
+            timeout=15.0,
+        )
+        if res.status_code >= 400:
+            raise HTTPException(status_code=502, detail=f"Exotel error: {res.text}")
+        call_data = res.json().get("Call", {})
+        call_sid = call_data.get("Sid")
+        now = datetime.now(timezone.utc).isoformat()
+        return CallResponse(
+            provider="exotel",
+            ai_model="groq" if settings.groq_api_key else "gemini",
+            is_simulated=False,
+            status="IN_PROGRESS",
+            external_call_sid=call_sid,
+            duration_seconds=0,
+            turns=[
+                TranscriptTurn(
+                    speaker="SYSTEM",
+                    text=f"Live Exotel call initiated to {payload.phone_number} (SID: {call_sid})",
+                    timestamp=now,
+                )
+            ],
+            raw_text=f"Live Exotel call initiated: {call_sid}",
+            quotation=ExtractedQuotation(
+                supplier_name=payload.supplier_name,
+                product_sku=payload.product_sku,
+                available_qty=0,
+                unit_price=0.0,
+                moq=1,
+                delivery_days=0,
+                call_outcome="IN_PROGRESS",
+            ),
         )
 
     # Simulator mode: prefer Groq (fast), then Gemini, then deterministic fallback
@@ -432,3 +486,26 @@ def twilio_speech_respond(SpeechResult: str = Form(default="")) -> Response:
         "</Response>"
     )
     return Response(content=xml, media_type="application/xml")
+
+
+@router.api_route("/exotel/passthru", methods=["GET", "POST"])
+def exotel_passthru(
+    CallSid: str = "",
+    From: str = "",
+    CustomField: str = "",
+) -> dict[str, object]:
+    return {
+        "ok": True,
+        "call_sid": CallSid,
+        "from": From,
+        "custom_field": CustomField,
+        "message": "INVENTRIX Exotel passthru connected",
+    }
+
+
+@router.post("/exotel/status")
+def exotel_status_callback(
+    CallSid: str = Form(default=""),
+    Status: str = Form(default=""),
+) -> dict[str, object]:
+    return {"ok": True, "call_sid": CallSid, "status": Status}
