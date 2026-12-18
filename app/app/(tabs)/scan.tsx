@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "../../src/api";
 import {
@@ -14,6 +15,9 @@ import {
 } from "../../src/data";
 import { colors } from "../../src/theme";
 import { Button, Card, Chips, Field, Message, FormScroll, Photo, styles } from "../../src/ui";
+
+const showOnMap = (warehouseId: string, code: string) =>
+  router.push({ pathname: "/map", params: { warehouseId, code } });
 
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
@@ -199,6 +203,12 @@ export default function Scan() {
           )}
           {toPlace && suggestion.error && <Message text={suggestion.error.message} error />}
           {checkIn.error && <Message text={checkIn.error.message} error />}
+          <Button
+            title="Show on map"
+            icon="map-outline"
+            outline
+            onPress={() => showOnMap(box.location.warehouse.id, best?.code ?? box.location.code)}
+          />
           {toPlace && (
             <Button
               title={best ? `Check in at ${best.code}` : "Check in"}
@@ -261,7 +271,13 @@ export default function Scan() {
               </Text>
             )}
             {rows.data?.slice(0, 50).map((b) => (
-              <View key={`${b.product.sku}-${b.code}`} style={styles.row}>
+              <Pressable
+                key={`${b.product.sku}-${b.code}`}
+                accessibilityRole="button"
+                accessibilityHint="Shows the bin on the map"
+                onPress={() => showOnMap(b.location.warehouse.id, b.location.code)}
+                style={styles.row}
+              >
                 <Photo path={photoOf(b.product.sku)} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.heading}>{b.product.name}</Text>
@@ -277,7 +293,8 @@ export default function Scan() {
                     </Text>
                   )}
                 </View>
-              </View>
+                <Ionicons name="map-outline" size={20} color={colors.red} />
+              </Pressable>
             ))}
             {(rows.data?.length ?? 0) > 50 && (
               <Text style={styles.muted}>Showing the first 50.</Text>

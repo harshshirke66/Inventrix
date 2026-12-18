@@ -12,8 +12,11 @@ const FloorPlan3D = dynamic(() => import("@/components/floor-plan-3d"), {
 });
 
 /** The floor map with a 2D / 3D switch. */
-export function FloorView(props: ComponentProps<typeof FloorPlan>) {
-  const [view, setView] = useState<"2D" | "3D">("2D");
+export function FloorView({
+  defaultView = "2D",
+  ...props
+}: ComponentProps<typeof FloorPlan> & { defaultView?: "2D" | "3D" }) {
+  const [view, setView] = useState(defaultView);
 
   return (
     <div className="space-y-2">

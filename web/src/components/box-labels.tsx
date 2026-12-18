@@ -14,6 +14,7 @@ export interface BoxRow {
   removedAt?: string | null;
   product?: { name: string; sku: string; unitOfMeasure: string };
   location?: { code: string; warehouse: { id: string; code: string; name: string } };
+  scannedAt?: string | null;
 }
 
 /** One printable label. Built as DOM so that product names are escaped. */
@@ -98,6 +99,7 @@ export function BoxLabels({
                 <span className="ml-auto tabular-nums text-slate-600">
                   {box.quantity} {product.unitOfMeasure}
                   {box.location ? ` • ${box.location.warehouse.code} / ${box.location.code}` : ""}
+                  {box.scannedAt && <span className="text-green-700"> • ✓ Checked in</span>}
                 </span>
                 <Button
                   variant="ghost"

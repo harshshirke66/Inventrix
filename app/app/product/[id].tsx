@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
@@ -89,6 +89,28 @@ function Details({ product }: { product: Product }) {
             </View>
           ))}
         </Card>
+
+        {product.inventory.some((i) => i.quantity > 0) && (
+          <Card>
+            <Text style={styles.heading}>Where it is</Text>
+            {product.inventory
+              .filter((i) => i.quantity > 0)
+              .map(({ location, quantity }) => (
+                <Button
+                  key={location.id}
+                  icon="map-outline"
+                  outline
+                  title={`${location.warehouse.code} / ${location.code} · ${quantity}`}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/map",
+                      params: { warehouseId: location.warehouse.id, code: location.code },
+                    })
+                  }
+                />
+              ))}
+          </Card>
+        )}
 
         {done && <Message text={done} />}
 

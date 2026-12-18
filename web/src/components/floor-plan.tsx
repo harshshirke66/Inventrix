@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { ShelfSlot } from "@/lib/shelf-slots";
 import {
   isStorage,
   type ElementType,
@@ -50,6 +51,12 @@ interface FloorPlanProps {
   occupancy?: Record<string, number>;
   /** Labels of the racks to point out, such as those holding a searched product. */
   highlight?: string[];
+  /** Boxes per shelf position, by rack label. */
+  slots?: Record<string, ShelfSlot[]>;
+  /** Label of a rack the 3D view should open zoomed in on. */
+  zoomTo?: string;
+  /** Code of a single bin for the 3D view to mark. */
+  target?: string;
 }
 
 export function FloorPlan({
@@ -59,6 +66,7 @@ export function FloorPlan({
   onMove,
   occupancy,
   highlight,
+  slots,
 }: FloorPlanProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
@@ -111,6 +119,7 @@ export function FloorPlan({
         const used = isStorage(el.type) ? occupancy?.[el.label] : undefined;
         const fill =
           used === undefined || used < 70 ? style.fill : used < 90 ? "#fde68a" : "#fecaca";
+        const checked = slots?.[el.label]?.reduce((sum, s) => sum + s.checked, 0) ?? 0;
         const vertical = h > w * 1.4;
         const isArea = el.type === "area";
         const size = Math.max(10, Math.min(isArea ? 15 : 26, (vertical ? w : h) * 0.45));
@@ -163,6 +172,7 @@ export function FloorPlan({
             >
               {UNLABELLED.has(el.type) ? "" : caption(el)}
               {used === undefined ? "" : ` ${used}%`}
+              {checked ? ` ✓${checked}` : ""}
             </text>
           </g>
         );

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { footprint, floorDepth, nearestWall, SCENE_WIDTH, type Footprint } from "./floor-3d";
 import { isStorage, type LayoutElement, type WarehouseLayout } from "./warehouse-layout";
+import type { ShelfSlot } from "./shelf-slots";
 
 /** Builds the warehouse meshes. Each element is a group tagged with `userData.elementId`. */
 
@@ -28,7 +29,10 @@ const stem = (e: LayoutElement) => (e.name ?? "").replace(/\s*\d+$/, "");
 
 export function buildScene(
   layout: WarehouseLayout,
-  occupancy?: Record<string, number>
+  occupancy?: Record<string, number>,
+  stock?: Record<string, ShelfSlot[]>,
+  /** Code of the one bin to mark. */
+  target?: string
 ): BuiltScene {
   const materials = new Map<string, THREE.MeshStandardMaterial>();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -172,6 +176,37 @@ export function buildScene(
     return sprite;
   }
 
+  /** One block per filled shelf position: green once checked in, see-through while waiting. */
+  function slotCargo(g: THREE.Object3D, slot: ShelfSlot, size: Triple, at: Triple) {
+    if (slot.checked) box(g, size, at, "#22c55e");
+    else if (slot.waiting) box(g, size, at, "#f59e0b", 0.45);
+    else if (slot.loose) carton(g, size, at);
+  }
+
+  /** A red frame and tag around one bin, drawn over everything so shelves cannot hide it. */
+  function marker(g: THREE.Object3D, slot: ShelfSlot, size: Triple, at: Triple) {
+    const group = new THREE.Group();
+    group.name = "target";
+    group.position.set(at[0], at[1] + size[1] / 2, at[2]);
+    const cube = new THREE.BoxGeometry(size[0] * 1.15, size[1] * 1.15, size[2] * 1.15);
+    const edges = new THREE.EdgesGeometry(cube);
+    const line = new THREE.LineBasicMaterial({ color: "#e11d48", depthTest: false });
+    const fill = new THREE.MeshBasicMaterial({
+      color: "#e11d48",
+      transparent: true,
+      opacity: 0.35,
+      depthTest: false,
+    });
+    disposables.push(cube, edges, line, fill);
+    const solid = new THREE.Mesh(cube, fill);
+    const frame = new THREE.LineSegments(edges, line);
+    solid.renderOrder = frame.renderOrder = 9;
+    // Clicking it should still pick the rack behind.
+    solid.raycast = frame.raycast = () => {};
+    group.add(solid, frame, label(`S${slot.shelf} · B${slot.bin}`, size[1] / 2 + 1.3, 0.8));
+    g.add(group);
+  }
+
   /** Shelving along the longer side, with cargo in as many slots as the rack is full. */
   function rack(g: THREE.Group, e: LayoutElement, f: Footprint) {
     const alongZ = f.depth >= f.width;
@@ -221,7 +256,17 @@ export function buildScene(
     const filled = used === null ? slots : Math.ceil((used / 100) * slots);
     const tints = ["#ffffff", "#e7d3b5", "#fff4e0"];
     const slotWidth = length / bays;
-    for (let i = 0; i < filled; i++) {
+    // With real stock known, each bin is drawn in its own place instead of by percentage.
+    const real = stock?.[e.label];
+    for (const slot of real ?? []) {
+      if (slot.shelf > levels || slot.bin > bays) continue;
+      const x = -length / 2 + slotWidth * (slot.bin - 0.5);
+      const y = (slot.shelf - 1) * levelHeight + 0.39;
+      const size: Triple = [slotWidth * 0.74, 1.3, side * 0.74];
+      slotCargo(inner, slot, size, [x, y, 0]);
+      if (slot.code === target) marker(inner, slot, size, [x, y, 0]);
+    }
+    for (let i = 0; i < (real ? 0 : filled); i++) {
       const bay = i % bays;
       const level = Math.floor(i / bays);
       const seed = (bay * 7 + level * 13) % 5;
@@ -275,6 +320,16 @@ export function buildScene(
       const offset = -length / 2 + step * (i + 0.5);
       const [x, z] = alongZ ? [0, offset] : [offset, 0];
       woodenPallet(g, x, z, size);
+      const real = stock?.[e.label];
+      if (real) {
+        for (const slot of real.filter((r) => r.bin === i + 1)) {
+          const y = 0.34 + (slot.shelf - 1) * 0.9;
+          const cargo: Triple = [size * 0.84, 0.85, size * 0.84];
+          slotCargo(g, slot, cargo, [x, y, z]);
+          if (slot.code === target) marker(g, slot, cargo, [x, y, z]);
+        }
+        continue;
+      }
       if (i >= loaded) continue;
       const half = size * 0.42;
       const layers = i % 3 === 0 ? 2 : 1;

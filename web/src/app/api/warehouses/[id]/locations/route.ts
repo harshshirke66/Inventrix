@@ -48,6 +48,10 @@ export async function GET(
               product: { select: { id: true, sku: true, name: true } },
             },
           },
+          boxes: {
+            where: { removedAt: null },
+            select: { quantity: true, scannedAt: true, productId: true },
+          },
         },
       }),
     ]);

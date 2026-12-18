@@ -12,6 +12,8 @@ import { PageHeader, EmptyState } from "@/components/ui/page-header";
 import { FloorPlanLegend } from "@/components/floor-plan";
 import { FloorView } from "@/components/floor-view";
 import { WarehouseForm } from "@/components/warehouse-form";
+import { ShelfView } from "@/components/shelf-view";
+import { slotsByRack } from "@/lib/shelf-slots";
 import { layoutFromRacks, type WarehouseLayout } from "@/lib/warehouse-layout";
 
 interface WarehouseSummary {
@@ -38,6 +40,7 @@ interface LocationDetail {
   occupancyPct: number;
   zone: { id: string; code: string; name: string; handlingType: string } | null;
   inventory: Array<{ quantity: number; product: { id: string; sku: string; name: string } }>;
+  boxes: Array<{ quantity: number; scannedAt: string | null; productId: string }>;
 }
 
 export default function WarehousesPage() {
@@ -90,6 +93,9 @@ export default function WarehousesPage() {
       t.capacity > 0 ? Math.min(100, Math.round((t.occupied / t.capacity) * 100)) : 0,
     ])
   );
+
+  const slots = slotsByRack(detailData?.locations ?? []);
+  const [markedBin, setMarkedBin] = useState<string>();
 
   // Arriving from the product list: open that warehouse and search for the product.
   useEffect(() => {
@@ -245,11 +251,22 @@ export default function WarehousesPage() {
             <FloorView
               layout={layout}
               occupancy={rackOccupancy}
+              slots={slots}
+              target={markedBin}
+              zoomTo={detailData?.locations.find((l) => l.code === markedBin)?.rack}
               highlight={highlight}
               selectedId={elementId}
               onSelect={setElementId}
             />
             <FloorPlanLegend layout={layout} />
+            {rackLabel && slots[rackLabel] && (
+              <ShelfView
+                rack={rackLabel}
+                slots={slots[rackLabel]}
+                mark={markedBin}
+                onPick={setMarkedBin}
+              />
+            )}
             {(query || rackLabel) && (
               <div className="rounded-md border p-3 text-xs">
                 <p className="mb-1 font-semibold text-slate-900">
@@ -441,6 +458,12 @@ export default function WarehousesPage() {
                         <div className="mt-1 text-[11px] tabular-nums text-slate-500">
                           {loc.occupied} / {loc.capacity} units
                         </div>
+                        {loc.boxes.length > 0 && (
+                          <div className="text-[11px] tabular-nums text-green-700">
+                            ✓ {loc.boxes.filter((b) => b.scannedAt).length} of {loc.boxes.length} boxes
+                            checked in
+                          </div>
+                        )}
                         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                           <div
                             className={`h-full ${barColor}`}

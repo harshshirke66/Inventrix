@@ -50,6 +50,7 @@ function Screens() {
       <Stack.Protected guard={Boolean(user) && !temporary}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="product/[id]" options={{ title: "Product" }} />
+        <Stack.Screen name="map" options={{ title: "Map" }} />
       </Stack.Protected>
     </Stack>
   );

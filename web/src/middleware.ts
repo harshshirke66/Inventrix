@@ -8,6 +8,8 @@ const PUBLIC_PATHS = [
   "/api/auth/register",
   "/api/auth/bootstrap-status",
   "/api/health",
+  // The map the phone app embeds: an empty shell until the app passes it data.
+  "/embed/map",
 ];
 
 export async function middleware(request: NextRequest) {

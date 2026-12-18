@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ELEMENT_STYLES } from "@/components/floor-plan";
 import { floorDepth, positionFromCentre, SCENE_WIDTH } from "@/lib/floor-3d";
 import { buildScene, type BuiltScene } from "@/lib/floor-scene";
+import type { ShelfSlot } from "@/lib/shelf-slots";
 import { isStorage, type LayoutElement, type WarehouseLayout } from "@/lib/warehouse-layout";
 
 interface FloorPlan3DProps {
@@ -20,6 +21,12 @@ interface FloorPlan3DProps {
   occupancy?: Record<string, number>;
   /** Labels of the racks to mark with a pin. */
   highlight?: string[];
+  /** Boxes per shelf position, by rack label. */
+  slots?: Record<string, ShelfSlot[]>;
+  /** Label of a rack to open zoomed in on. */
+  zoomTo?: string;
+  /** Code of a single bin to mark. */
+  target?: string;
 }
 
 interface Stage {
@@ -52,7 +59,7 @@ function viewpoint(layout: WarehouseLayout, kind: "angle" | "top", aspect: numbe
 }
 
 export default function FloorPlan3D(props: FloorPlan3DProps) {
-  const { layout, selectedId, occupancy, onMove } = props;
+  const { layout, selectedId, occupancy, slots, onMove } = props;
   const frame = useRef<HTMLDivElement>(null);
   const mount = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -94,7 +101,9 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
     const sun = new THREE.DirectionalLight("#fff1dc", 2.6);
     sun.position.set(40, 80, 30);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
+    // Phones have far less graphics memory than a desktop.
+    const shadow = window.innerWidth < 700 ? 1024 : 4096;
+    sun.shadow.mapSize.set(shadow, shadow);
     sun.shadow.bias = -0.0005;
     Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, far: 220 });
     scene.add(sun);
@@ -264,7 +273,7 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
     };
   }, []);
 
-  const occupancyKey = JSON.stringify(occupancy ?? null);
+  const occupancyKey = JSON.stringify([occupancy ?? null, slots ?? null, props.target ?? null]);
   const highlightKey = JSON.stringify(props.highlight ?? []);
   useEffect(() => {
     const current = stage.current;
@@ -273,7 +282,7 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
       current.scene.remove(current.built.root);
       current.built.dispose();
     }
-    current.built = buildScene(layout, occupancy);
+    current.built = buildScene(layout, occupancy, slots, props.target);
     current.scene.add(current.built.root);
     current.hover.visible = false;
     // occupancy is compared by value, as callers build a new object on every render.
@@ -314,6 +323,33 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
       material.dispose();
     };
   }, [highlightKey, layout, occupancyKey]);
+
+  // Glides to the rack once; later data refreshes leave the camera where the person put it.
+  useEffect(() => {
+    const current = stage.current;
+    const element = layout.elements.find((e) => e.label === props.zoomTo);
+    const group = element && current?.built?.elements.get(element.id);
+    if (!current || !group) return;
+    const bounds = meshBounds(group, new THREE.Box3());
+    const size = bounds.getSize(new THREE.Vector3());
+    const bin = group.getObjectByName("target");
+    group.updateWorldMatrix(true, true);
+    const target = bin
+      ? bin.getWorldPosition(new THREE.Vector3())
+      : bounds.getCenter(new THREE.Vector3());
+    // Looked at from the long side and fairly low, so the shelves do not hide each other,
+    // and from whichever side faces the middle of the floor, so no wall is in the way.
+    const direction =
+      size.x >= size.z
+        ? new THREE.Vector3(0.3, 0.55, target.z > 0 ? -1 : 1)
+        : new THREE.Vector3(target.x > 0 ? -1 : 1, 0.55, 0.3);
+    direction.normalize();
+    // Far enough to show the whole rack around the bin, even on a narrow phone screen.
+    const distance = Math.max(30, size.length() * 1.6) / Math.min(1, current.camera.aspect);
+    current.flight = { target, position: target.clone().addScaledVector(direction, distance) };
+    // Only when asked for a different rack or bin: a data refresh must not move the camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.zoomTo, props.target]);
 
   useEffect(() => {
     if (stage.current) stage.current.controls.autoRotate = spin;
