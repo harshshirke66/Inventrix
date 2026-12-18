@@ -1,0 +1,96 @@
+import { prisma } from "@/lib/db";
+import { apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
+
+export async function GET(request: Request) {
+  try {
+    await requireAuth(request, "dashboard:read");
+
+    const [
+      products,
+      locations,
+      recentTransactions,
+      unreadAlerts,
+      supplierCount,
+    ] = await Promise.all([
+      prisma.product.findMany({
+        where: { isArchived: false },
+        select: {
+          id: true,
+          sku: true,
+          name: true,
+          minStockLevel: true,
+          category: { select: { name: true } },
+          inventory: { select: { quantity: true, reservedQuantity: true } },
+        },
+      }),
+      prisma.storageLocation.findMany({
+        where: { isActive: true },
+        select: {
+          capacity: true,
+          inventory: { select: { quantity: true } },
+        },
+      }),
+      prisma.inventoryTransaction.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        include: {
+          product: { select: { sku: true, name: true } },
+          warehouse: { select: { code: true } },
+          performedBy: { select: { name: true } },
+        },
+      }),
+      prisma.notification.findMany({
+        where: { isRead: false },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      }),
+      prisma.supplier.count({ where: { isActive: true } }),
+    ]);
+
+    let totalUnits = 0;
+    let lowStockCount = 0;
+    let outOfStockCount = 0;
+    const categoryTotals = new Map<string, number>();
+
+    for (const p of products) {
+      const qty = p.inventory.reduce((s, i) => s + i.quantity, 0);
+      const reserved = p.inventory.reduce((s, i) => s + i.reservedQuantity, 0);
+      const available = qty - reserved;
+      totalUnits += qty;
+      if (available <= 0) {
+        outOfStockCount += 1;
+      }
+      if (available <= p.minStockLevel) {
+        lowStockCount += 1;
+      }
+      const catName = p.category?.name ?? "Uncategorized";
+      categoryTotals.set(catName, (categoryTotals.get(catName) ?? 0) + qty);
+    }
+
+    const totalCapacity = locations.reduce((s, l) => s + l.capacity, 0);
+    const totalOccupied = locations.reduce(
+      (s, l) => s + l.inventory.reduce((acc, i) => acc + i.quantity, 0),
+      0
+    );
+
+    return apiSuccess({
+      metrics: {
+        totalProducts: products.length,
+        totalUnits,
+        lowStockProducts: lowStockCount,
+        outOfStockProducts: outOfStockCount,
+        activeSuppliers: supplierCount,
+        warehouseUtilizationPct:
+          totalCapacity > 0 ? Math.round((totalOccupied / totalCapacity) * 100) : 0,
+      },
+      stockByCategory: Array.from(categoryTotals.entries()).map(([category, units]) => ({
+        category,
+        units,
+      })),
+      recentTransactions,
+      alerts: unreadAlerts,
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
