@@ -1,19 +1,74 @@
-import { Stack } from "expo-router";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { ActivityIndicator, Image, View } from "react-native";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider, useAuth } from "../src/auth";
+import { colors } from "../src/theme";
+import { Button, Message } from "../src/ui";
+
+function Screens() {
+  const { user, loading, offline, retry, signOut } = useAuth();
+
+  if (loading || offline) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", padding: 32, gap: 24, backgroundColor: "#fff" }}>
+        <Image
+          source={require("../assets/logo.png")}
+          style={{ width: "100%", height: 90 }}
+          resizeMode="contain"
+        />
+        {loading ? (
+          <ActivityIndicator color={colors.red} />
+        ) : (
+          <>
+            <Message text={offline!} error />
+            <Button title="Try again" onPress={retry} />
+            <Button title="Sign out" outline onPress={() => void signOut()} />
+          </>
+        )}
+      </View>
+    );
+  }
+
+  const temporary = Boolean(user?.mustChangePassword);
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: "#fff" },
+        headerTintColor: colors.navy,
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
+      <Stack.Protected guard={!user}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={temporary}>
+        <Stack.Screen name="change-password" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={Boolean(user) && !temporary}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="product/[id]" options={{ title: "Product" }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
 
 export default function RootLayout() {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(() => {
+    const client: QueryClient = new QueryClient({
+      mutationCache: new MutationCache({ onSuccess: () => void client.invalidateQueries() }),
+      defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+    });
+    return client;
+  });
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: "#ffffff" },
-          headerTintColor: "#0f172a",
-          headerTitleStyle: { fontWeight: "600" },
-        }}
-      />
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <Screens />
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

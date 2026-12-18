@@ -1,21 +1,42 @@
 {
   "expo": {
-    "name": "INVENTRIX",
+    "name": "Inventrix",
     "slug": "inventrix-app",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "scheme": "inventrix",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.inventrix.app"
+    },
+    "android": {
+      "package": "com.inventrix.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      }
+    },
     "plugins": [
       "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 260,
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      "expo-font",
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow INVENTRIX to scan product and location barcodes."
+          "cameraPermission": "Inventrix uses the camera to scan box barcodes.",
+          "recordAudioAndroid": false
         }
-      ],
-      "expo-sqlite",
-      "expo-notifications"
+      ]
     ]
   }
 }

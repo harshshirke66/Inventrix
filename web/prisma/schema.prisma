@@ -279,6 +279,8 @@ model StockBox {
   quantity   Int
   createdAt  DateTime        @default(now()) @map("created_at")
   removedAt  DateTime?       @map("removed_at")
+  /// When a worker scanned the box in with a phone.
+  scannedAt  DateTime?       @map("scanned_at")
   product    Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   location   StorageLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
 
