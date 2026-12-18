@@ -181,14 +181,17 @@ def _try_gemini_simulation(req: SupplierCallRequest) -> CallResponse | None:
     if not settings.gemini_api_key:
         return None
     try:
-        from google import genai
-
-        client = genai.Client(api_key=settings.gemini_api_key)
-        response = client.models.generate_content(
-            model="gemini-2.0-flash",
-            contents=_build_simulation_prompt(req),
+        res = httpx.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={settings.gemini_api_key}",
+            json={
+                "contents": [{"parts": [{"text": _build_simulation_prompt(req)}]}],
+                "generationConfig": {"temperature": 0.2},
+            },
+            timeout=15.0,
         )
-        return _parse_ai_call_json(response.text or "", req, "gemini/gemini-2.0-flash")
+        res.raise_for_status()
+        text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
+        return _parse_ai_call_json(text, req, "gemini/gemini-2.0-flash")
     except Exception:
         return None
 
