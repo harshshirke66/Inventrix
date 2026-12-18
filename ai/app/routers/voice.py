@@ -194,7 +194,7 @@ def _call_llm_json(system_prompt: str, user_prompt: str) -> tuple[str, str] | No
     if settings.gemini_api_key:
         try:
             res = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={settings.gemini_api_key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_vision_model}:generateContent?key={settings.gemini_api_key}",
                 json={
                     "contents": [{"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}],
                     "generationConfig": {"temperature": 0.2},
@@ -202,7 +202,7 @@ def _call_llm_json(system_prompt: str, user_prompt: str) -> tuple[str, str] | No
                 timeout=15.0,
             )
             res.raise_for_status()
-            return res.json()["candidates"][0]["content"]["parts"][0]["text"], "gemini/gemini-2.0-flash"
+            return res.json()["candidates"][0]["content"]["parts"][0]["text"], f"gemini/{settings.gemini_vision_model}"
         except Exception:
             pass
 

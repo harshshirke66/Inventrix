@@ -16,6 +16,7 @@ describe("Order & Picking Validation", () => {
           warehouseId: "wh-1",
           items: [],
           createdById: "user-1",
+          orgId: "org-1",
         }),
       (err: unknown) => err instanceof OrderError && err.statusCode === 400
     );
@@ -23,7 +24,7 @@ describe("Order & Picking Validation", () => {
 
   it("rejects non-positive picked quantity", async () => {
     await assert.rejects(
-      () => confirmPickingTask("task-1", 0, "user-1"),
+      () => confirmPickingTask("task-1", 0, "user-1", "org-1"),
       (err: unknown) => err instanceof OrderError && err.statusCode === 400
     );
   });

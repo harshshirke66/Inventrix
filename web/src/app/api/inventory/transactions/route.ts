@@ -19,13 +19,13 @@ const stockOperationSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "inventory:read");
+    const session = await requireAuth(request, "inventory:read");
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get("productId")?.trim() ?? "";
     const limit = Math.min(100, Math.max(1, Number(searchParams.get("limit") ?? 50)));
 
     const transactions = await prisma.inventoryTransaction.findMany({
-      where: productId ? { productId } : undefined,
+      where: { warehouse: { orgId: session.orgId }, ...(productId ? { productId } : {}) },
       orderBy: { createdAt: "desc" },
       take: limit,
       include: {
@@ -61,6 +61,7 @@ export async function POST(request: Request) {
       referenceType: parsed.referenceType,
       referenceId: parsed.referenceId,
       performedById: session.sub,
+      orgId: session.orgId,
     });
 
     return apiSuccess(result, result.idempotentReplay ? 200 : 201);

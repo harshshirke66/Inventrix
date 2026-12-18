@@ -3,14 +3,14 @@ import { apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "inventory:read");
+    const session = await requireAuth(request, "inventory:read");
     const { searchParams } = new URL(request.url);
     const warehouseId = searchParams.get("warehouseId")?.trim() ?? "";
 
     const inventory = await prisma.inventory.findMany({
       where: {
         ...(warehouseId ? { location: { warehouseId } } : {}),
-        product: { isArchived: false },
+        product: { orgId: session.orgId, isArchived: false },
       },
       include: {
         product: {

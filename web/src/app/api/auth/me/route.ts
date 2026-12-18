@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getCurrentSession } from "@/lib/session";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { getRolePermissions } from "@/lib/rbac";
@@ -13,7 +13,7 @@ const updateProfileSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const session = await getSessionFromRequest(request);
+    const session = await getCurrentSession(request);
     if (!session) {
       return apiError("Not authenticated", 401);
     }

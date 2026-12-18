@@ -17,7 +17,10 @@ export async function PATCH(
     const body = await request.json();
     const parsed = decisionSchema.parse(body);
 
-    const existing = await prisma.purchaseOrder.findUnique({ where: { id } });
+    const existing = await prisma.purchaseOrder.findFirst({
+      where: { id, supplier: { orgId: session.orgId } },
+      include: { quotation: { include: { supplierCall: true } } },
+    });
     if (!existing) {
       return apiError("Purchase order not found", 404);
     }
@@ -34,6 +37,14 @@ export async function PATCH(
         rejectionReason: parsed.decision === "REJECT" ? parsed.rejectionReason || "Rejected by manager" : null,
       },
     });
+
+    const requestId = existing.quotation?.supplierCall?.replenishmentRequestId;
+    if (requestId) {
+      await prisma.replenishmentRequest.update({
+        where: { id: requestId },
+        data: { status: parsed.decision === "APPROVE" ? "ORDERED" : "QUOTED" },
+      });
+    }
 
     await prisma.auditLog.create({
       data: {

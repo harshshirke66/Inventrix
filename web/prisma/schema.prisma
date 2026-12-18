@@ -78,6 +78,7 @@ enum PurchaseOrderStatus {
 
 model User {
   id                    String                 @id @default(cuid())
+  orgId String @default("") @map("org_id")
   email                 String                 @unique
   name                  String
   passwordHash          String                 @map("password_hash")
@@ -93,6 +94,7 @@ model User {
   purchaseOrdersApproved PurchaseOrder[]       @relation("POApprovedBy")
 
   @@index([role])
+  @@index([orgId])
   @@map("users")
 }
 
@@ -116,19 +118,23 @@ model AuditLog {
 
 model Category {
   id          String    @id @default(cuid())
-  name        String    @unique
-  slug        String    @unique
+  orgId String @default("") @map("org_id")
+  name        String   
+  slug        String   
   description String?
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
   products    Product[]
 
+  @@unique([orgId, name])
+  @@unique([orgId, slug])
   @@map("categories")
 }
 
 model Warehouse {
   id                    String                 @id @default(cuid())
-  code                  String                 @unique
+  orgId String @default("") @map("org_id")
+  code                  String                
   name                  String
   address               String?
   layout                Json?
@@ -140,6 +146,7 @@ model Warehouse {
   inventoryTransactions InventoryTransaction[]
   orders                Order[]
 
+  @@unique([orgId, code])
   @@map("warehouses")
 }
 
@@ -187,6 +194,7 @@ model StorageLocation {
 
 model Supplier {
   id               String            @id @default(cuid())
+  orgId String @default("") @map("org_id")
   name             String
   contactName      String?           @map("contact_name")
   email            String?
@@ -202,14 +210,15 @@ model Supplier {
   quotations       SupplierQuotation[]
   purchaseOrders   PurchaseOrder[]
 
-  @@index([name])
+  @@index([orgId, name])
   @@map("suppliers")
 }
 
 model Product {
   id                    String                 @id @default(cuid())
-  sku                   String                 @unique
-  barcode               String?                @unique
+  orgId String @default("") @map("org_id")
+  sku                   String                
+  barcode               String?               
   name                  String
   description           String?
   categoryId            String?                @map("category_id")
@@ -235,6 +244,8 @@ model Product {
   @@index([name])
   @@index([categoryId])
   @@index([isArchived])
+  @@unique([orgId, sku])
+  @@unique([orgId, barcode])
   @@map("products")
 }
 
@@ -306,6 +317,7 @@ model InventoryTransaction {
 
 model Notification {
   id         String    @id @default(cuid())
+  orgId String @default("") @map("org_id")
   roleTarget UserRole? @map("role_target")
   type       String
   title      String
@@ -314,7 +326,7 @@ model Notification {
   metadata   Json?
   createdAt  DateTime  @default(now()) @map("created_at")
 
-  @@index([isRead, createdAt])
+  @@index([orgId, isRead, createdAt])
   @@map("notifications")
 }
 

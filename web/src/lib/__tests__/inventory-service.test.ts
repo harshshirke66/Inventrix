@@ -13,6 +13,7 @@ describe("Inventory Service Input Validation", () => {
           quantity: 0,
           locationId: "loc-1",
           performedById: "user-1",
+          orgId: "org_1",
         }),
       (err: unknown) => err instanceof InventoryError && err.statusCode === 400
     );
@@ -28,6 +29,7 @@ describe("Inventory Service Input Validation", () => {
           quantity: -5,
           locationId: "loc-1",
           performedById: "user-1",
+          orgId: "org_1",
         }),
       (err: unknown) => err instanceof InventoryError && err.statusCode === 400
     );

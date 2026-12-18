@@ -7,7 +7,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAuth(request, "warehouses:read");
+    const session = await requireAuth(request, "warehouses:read");
     const { id } = await context.params;
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get("productId") ?? "";
@@ -18,7 +18,7 @@ export async function GET(
     }
 
     const locations = await prisma.storageLocation.findMany({
-      where: { warehouseId: id, isActive: true },
+      where: { warehouseId: id, isActive: true, warehouse: { orgId: session.orgId } },
       include: {
         inventory: { select: { productId: true, quantity: true } },
       },

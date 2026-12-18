@@ -50,8 +50,8 @@ export default function UsersSettingsPage() {
     },
   });
 
-  const toggleActive = useMutation({
-    mutationFn: (payload: { userId: string; isActive: boolean }) =>
+  const updateUser = useMutation({
+    mutationFn: (payload: { userId: string; isActive?: boolean; role?: UserRole }) =>
       apiFetch("/api/users", {
         method: "PATCH",
         body: JSON.stringify(payload),
@@ -152,7 +152,20 @@ export default function UsersSettingsPage() {
                       <td className="py-2.5 pr-4 font-medium text-slate-900">{u.name}</td>
                       <td className="py-2.5 pr-4 text-slate-600">{u.email}</td>
                       <td className="py-2.5 pr-4">
-                        <Badge variant="outline">{ROLE_LABELS[u.role]}</Badge>
+                        <select
+                          aria-label={`Role of ${u.name}`}
+                          className="h-8 rounded-md border border-input bg-card px-2 text-xs"
+                          value={u.role}
+                          onChange={(e) =>
+                            updateUser.mutate({ userId: u.id, role: e.target.value as UserRole })
+                          }
+                        >
+                          {USER_ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_LABELS[r]}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td className="py-2.5 pr-4">
                         <Badge variant={u.isActive ? "success" : "secondary"}>
@@ -164,7 +177,7 @@ export default function UsersSettingsPage() {
                           variant="outline"
                           size="sm"
                           onClick={() =>
-                            toggleActive.mutate({ userId: u.id, isActive: !u.isActive })
+                            updateUser.mutate({ userId: u.id, isActive: !u.isActive })
                           }
                         >
                           {u.isActive ? "Deactivate" : "Activate"}

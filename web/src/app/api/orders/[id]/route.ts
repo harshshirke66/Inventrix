@@ -12,10 +12,10 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAuth(request, "orders:read");
+    const session = await requireAuth(request, "orders:read");
     const { id } = await context.params;
-    const order = await prisma.order.findUnique({
-      where: { id },
+    const order = await prisma.order.findFirst({
+      where: { id, warehouse: { orgId: session.orgId } },
       include: {
         warehouse: true,
         items: { include: { product: true } },
@@ -45,19 +45,17 @@ export async function PATCH(
     const parsed = updateOrderSchema.parse(body);
 
     if (parsed.action === "cancel") {
-      const cancelled = await cancelOrderAndRelease(id, session.sub);
+      const cancelled = await cancelOrderAndRelease(id, session.sub, session.orgId);
       return apiSuccess({ order: cancelled });
     }
 
-    const order = await prisma.order.findUnique({
-      where: { id },
-      include: { pickingTasks: true },
+    const order = await prisma.order.findFirst({
+      where: { id, warehouse: { orgId: session.orgId } },
     });
     if (!order) {
       return apiError("Order not found", 404);
     }
-    const incomplete = order.pickingTasks.some((t) => t.status !== "COMPLETED");
-    if (incomplete) {
+    if (order.status !== "PICKED") {
       return apiError("All picking tasks must be completed before completing order", 409);
     }
 

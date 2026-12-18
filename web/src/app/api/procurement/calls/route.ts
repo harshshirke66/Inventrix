@@ -137,8 +137,9 @@ async function invokeAiVoice(payload: Record<string, unknown>): Promise<AiVoiceR
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "procurement:read");
+    const session = await requireAuth(request, "procurement:read");
     const calls = await prisma.supplierCall.findMany({
+      where: { supplier: { orgId: session.orgId } },
       orderBy: { startedAt: "desc" },
       take: 30,
       include: {
@@ -162,8 +163,8 @@ export async function POST(request: Request) {
     const parsed = initiateCallsSchema.parse(body);
 
     if (parsed.callPurpose === "DELIVERY_FOLLOWUP") {
-      const po = await prisma.purchaseOrder.findUnique({
-        where: { id: parsed.purchaseOrderId },
+      const po = await prisma.purchaseOrder.findFirst({
+        where: { id: parsed.purchaseOrderId, supplier: { orgId: session.orgId } },
         include: {
           supplier: true,
           items: { include: { product: true } },
@@ -253,8 +254,8 @@ export async function POST(request: Request) {
     }
 
     // PURCHASE_QUOTE workflow
-    const reqRecord = await prisma.replenishmentRequest.findUnique({
-      where: { id: parsed.replenishmentRequestId },
+    const reqRecord = await prisma.replenishmentRequest.findFirst({
+      where: { id: parsed.replenishmentRequestId, product: { orgId: session.orgId } },
       include: { product: true },
     });
     if (!reqRecord) {
@@ -262,13 +263,18 @@ export async function POST(request: Request) {
     }
 
     const suppliers = await prisma.supplier.findMany({
-      where: { id: { in: parsed.supplierIds }, isActive: true },
+      where: { id: { in: parsed.supplierIds }, orgId: session.orgId, isActive: true },
       include: {
         supplierProducts: { where: { productId: reqRecord.productId } },
       },
     });
     if (!suppliers.length) {
       return apiError("No eligible active suppliers found", 404);
+    }
+
+    const unreachable = suppliers.find((s) => !s.phone?.trim());
+    if (unreachable) {
+      return apiError(`Supplier "${unreachable.name}" has no contact phone number configured`, 400);
     }
 
     await prisma.replenishmentRequest.update({
@@ -279,10 +285,7 @@ export async function POST(request: Request) {
     const createdCalls = [];
 
     for (const sup of suppliers) {
-      const phone = sup.phone?.trim();
-      if (!phone) {
-        return apiError(`Supplier "${sup.name}" has no contact phone number configured`, 400);
-      }
+      const phone = sup.phone!.trim();
 
       const sp = sup.supplierProducts[0];
       const refPrice = sp ? Number(sp.unitPrice) : 25.0;

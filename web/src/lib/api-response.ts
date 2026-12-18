@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { getSessionFromRequest, type SessionPayload } from "@/lib/auth";
+import { getCurrentSession, type CurrentSession } from "@/lib/session";
 import { hasPermission, type Permission } from "@/lib/rbac";
 
 export function apiSuccess<T>(data: T, status = 200): NextResponse {
@@ -31,8 +31,8 @@ export function handleApiError(error: unknown): NextResponse {
 export async function requireAuth(
   request: Request,
   permission?: Permission
-): Promise<SessionPayload> {
-  const session = await getSessionFromRequest(request);
+): Promise<CurrentSession> {
+  const session = await getCurrentSession(request);
   if (!session) {
     throw new Error("UNAUTHORIZED");
   }

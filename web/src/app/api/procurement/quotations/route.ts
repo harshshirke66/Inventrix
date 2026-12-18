@@ -3,12 +3,12 @@ import { apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "procurement:read");
+    const session = await requireAuth(request, "procurement:read");
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get("productId")?.trim() ?? "";
 
     const quotations = await prisma.supplierQuotation.findMany({
-      where: productId ? { productId } : undefined,
+      where: { supplier: { orgId: session.orgId }, ...(productId ? { productId } : {}) },
       orderBy: [{ isRecommended: "desc" }, { createdAt: "desc" }],
       include: {
         supplier: {

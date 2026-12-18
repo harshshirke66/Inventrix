@@ -50,21 +50,18 @@ describe("RBAC Permissions", () => {
 
 describe("Signup role", () => {
   it("treats a request without a role as a public signup, even with an admin signed in", () => {
-    assert.deepEqual(resolveSignup({ isBootstrap: false, sessionRole: "ADMIN" }), {
-      role: "WAREHOUSE_MANAGER",
+    assert.deepEqual(resolveSignup({ sessionRole: "ADMIN" }), {
+      role: "ADMIN",
       isAdminCreate: false,
     });
   });
 
-  it("lets only an admin choose the role, and makes the first account admin", () => {
-    assert.deepEqual(
-      resolveSignup({ isBootstrap: false, sessionRole: "ADMIN", requestedRole: "WAREHOUSE_OPERATOR" }),
-      { role: "WAREHOUSE_OPERATOR", isAdminCreate: true }
-    );
-    assert.equal(
-      resolveSignup({ isBootstrap: false, requestedRole: "ADMIN" }).role,
-      "WAREHOUSE_MANAGER"
-    );
-    assert.equal(resolveSignup({ isBootstrap: true }).role, "ADMIN");
+  it("lets only an admin add a teammate with a chosen role", () => {
+    assert.deepEqual(resolveSignup({ sessionRole: "ADMIN", requestedRole: "WAREHOUSE_OPERATOR" }), {
+      role: "WAREHOUSE_OPERATOR",
+      isAdminCreate: true,
+    });
+    const manager = { sessionRole: "WAREHOUSE_MANAGER", requestedRole: "ADMIN" } as const;
+    assert.equal(resolveSignup(manager).isAdminCreate, false);
   });
 });

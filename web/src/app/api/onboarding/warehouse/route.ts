@@ -58,8 +58,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = onboardingSchema.parse(body);
 
-    const existing = await prisma.warehouse.findUnique({
-      where: { code: parsed.warehouseCode },
+    const existing = await prisma.warehouse.findFirst({
+      where: { orgId: session.orgId, code: parsed.warehouseCode },
     });
     if (existing) {
       return apiError(`Warehouse code ${parsed.warehouseCode} already exists`, 409);
@@ -101,6 +101,7 @@ export async function POST(request: Request) {
     const result = await prisma.$transaction(async (tx) => {
       const warehouse = await tx.warehouse.create({
         data: {
+          orgId: session.orgId,
           code: parsed.warehouseCode,
           name: parsed.warehouseName,
           address: parsed.address || null,

@@ -358,6 +358,8 @@ export default function OrdersPage() {
                       </div>
                       {task.status === "COMPLETED" ? (
                         <Badge variant="success">Picked</Badge>
+                      ) : order.status === "CANCELLED" ? (
+                        <Badge variant="secondary">Cancelled</Badge>
                       ) : (
                         <Button
                           size="sm"

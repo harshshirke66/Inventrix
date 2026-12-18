@@ -1,12 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import {
-  getSessionFromRequest,
   SESSION_COOKIE_NAME,
   signSessionToken,
 } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api-response";
+import { getCurrentSession } from "@/lib/session";
 import { resolveSignup, USER_ROLES, type UserRole } from "@/lib/rbac";
 
 const registerSchema = z.object({
@@ -22,9 +23,8 @@ export async function POST(request: Request) {
     const parsed = registerSchema.parse(body);
     const email = parsed.email.toLowerCase();
 
-    const userCount = await prisma.user.count();
-    const isBootstrap = userCount === 0;
-    const session = await getSessionFromRequest(request);
+    const isBootstrap = (await prisma.user.count()) === 0;
+    const session = await getCurrentSession(request);
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -33,7 +33,6 @@ export async function POST(request: Request) {
 
     const passwordHash = await hashPassword(parsed.password);
     const { role: assignedRole, isAdminCreate } = resolveSignup({
-      isBootstrap,
       sessionRole: session?.role,
       requestedRole: parsed.role,
     });
@@ -44,6 +43,8 @@ export async function POST(request: Request) {
         name: parsed.name,
         passwordHash,
         role: assignedRole,
+        // Teammates join the admin's workspace; everyone else starts an empty one.
+        orgId: isAdminCreate ? session!.orgId : randomUUID(),
       },
       select: {
         id: true,

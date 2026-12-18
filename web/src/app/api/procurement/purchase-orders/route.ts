@@ -11,8 +11,9 @@ const createPoSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "procurement:read");
+    const session = await requireAuth(request, "procurement:read");
     const purchaseOrders = await prisma.purchaseOrder.findMany({
+      where: { supplier: { orgId: session.orgId } },
       orderBy: { createdAt: "desc" },
       include: {
         supplier: { select: { id: true, name: true, phone: true } },
@@ -35,9 +36,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = createPoSchema.parse(body);
 
-    const quotation = await prisma.supplierQuotation.findUnique({
-      where: { id: parsed.quotationId },
-      include: { supplier: true, product: true },
+    const quotation = await prisma.supplierQuotation.findFirst({
+      where: { id: parsed.quotationId, supplier: { orgId: session.orgId } },
+      include: { supplier: true, product: true, supplierCall: true },
     });
     if (!quotation) {
       return apiError("Supplier quotation not found", 404);
@@ -45,6 +46,13 @@ export async function POST(request: Request) {
 
     if (parsed.quantity < quotation.moq) {
       return apiError(`Order quantity (${parsed.quantity}) is below supplier MOQ (${quotation.moq})`, 400);
+    }
+
+    const duplicate = await prisma.purchaseOrder.findFirst({
+      where: { quotationId: quotation.id, status: { not: "REJECTED" } },
+    });
+    if (duplicate) {
+      return apiError(`${duplicate.poNumber} already exists for this quotation`, 409);
     }
 
     const unitPrice = Number(quotation.unitPrice);
@@ -75,6 +83,14 @@ export async function POST(request: Request) {
         items: { include: { product: { select: { sku: true, name: true } } } },
       },
     });
+
+    const requestId = quotation.supplierCall?.replenishmentRequestId;
+    if (requestId) {
+      await prisma.replenishmentRequest.update({
+        where: { id: requestId },
+        data: { status: "PO_DRAFTED" },
+      });
+    }
 
     await prisma.auditLog.create({
       data: {

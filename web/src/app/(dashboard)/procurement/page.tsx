@@ -176,6 +176,37 @@ export default function ProcurementPage() {
       setError(err instanceof ApiClientError ? err.message : "Follow-up call failed"),
   });
 
+  const canReceive = poData?.purchaseOrders.some((po) => po.status === "APPROVED") ?? false;
+  const { data: binsData } = useQuery({
+    queryKey: ["all-bins"],
+    enabled: canReceive,
+    queryFn: async () => {
+      const { warehouses } = await apiFetch<{ warehouses: Array<{ id: string; code: string }> }>(
+        "/api/warehouses"
+      );
+      const bins = await Promise.all(
+        warehouses.map(async (w) => {
+          const { locations } = await apiFetch<{ locations: Array<{ id: string; code: string }> }>(
+            `/api/warehouses/${w.id}/locations`
+          );
+          return locations.map((l) => ({ id: l.id, label: `${w.code} / ${l.code}` }));
+        })
+      );
+      return bins.flat();
+    },
+  });
+  const [receiveBins, setReceiveBins] = useState<Record<string, string>>({});
+
+  const receivePO = useMutation({
+    mutationFn: (payload: { poId: string; locationId: string }) =>
+      apiFetch(`/api/procurement/purchase-orders/${payload.poId}/receive`, {
+        method: "POST",
+        body: JSON.stringify({ locationId: payload.locationId }),
+      }),
+    onSuccess: () => setError(null),
+    onError: (err) => setError(err instanceof ApiClientError ? err.message : "Receiving failed"),
+  });
+
   function toggleSupplier(reqId: string, supplierId: string) {
     setSelectedSuppliers((prev) => {
       const current = prev[reqId] ?? [];
@@ -393,7 +424,11 @@ export default function ProcurementPage() {
                         onClick={() =>
                           draftPO.mutate({
                             quotationId: call.quotation!.id,
-                            quantity: Math.max(call.quotation!.moq, 10),
+                            quantity: Math.max(
+                            call.quotation!.moq,
+                            repData?.requests.find((r) => r.product.id === call.product.id)
+                              ?.recommendedQty ?? 10
+                          ),
                           })
                         }
                       >
@@ -441,7 +476,7 @@ export default function ProcurementPage() {
                       </span>
                       <Badge
                         variant={
-                          po.status === "APPROVED"
+                          po.status === "APPROVED" || po.status === "RECEIVED"
                             ? "success"
                             : po.status === "REJECTED"
                               ? "destructive"
@@ -471,6 +506,34 @@ export default function ProcurementPage() {
                         <PhoneCall className="h-3.5 w-3.5" />
                         Follow-up Call (ETA)
                       </Button>
+                    )}
+                    {po.status === "APPROVED" && (
+                      <>
+                        <select
+                          aria-label={`Bin to receive ${po.poNumber} into`}
+                          className="h-8 rounded-md border border-input bg-card px-2 text-xs"
+                          value={receiveBins[po.id] ?? ""}
+                          onChange={(e) =>
+                            setReceiveBins((prev) => ({ ...prev, [po.id]: e.target.value }))
+                          }
+                        >
+                          <option value="">Receive into bin...</option>
+                          {binsData?.map((bin) => (
+                            <option key={bin.id} value={bin.id}>
+                              {bin.label}
+                            </option>
+                          ))}
+                        </select>
+                        <Button
+                          size="sm"
+                          disabled={!receiveBins[po.id] || receivePO.isPending}
+                          onClick={() =>
+                            receivePO.mutate({ poId: po.id, locationId: receiveBins[po.id]! })
+                          }
+                        >
+                          Receive Goods
+                        </Button>
+                      </>
                     )}
                     {po.status === "PENDING_APPROVAL" && (
                       <>

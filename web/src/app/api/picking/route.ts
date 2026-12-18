@@ -3,9 +3,15 @@ import { apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "picking:execute");
+    const session = await requireAuth(request, "picking:execute");
     const tasks = await prisma.pickingTask.findMany({
-      where: { status: { not: "COMPLETED" } },
+      where: {
+        status: { not: "COMPLETED" },
+        order: {
+          status: { notIn: ["CANCELLED", "COMPLETED"] },
+          warehouse: { orgId: session.orgId },
+        },
+      },
       orderBy: [{ orderId: "asc" }, { sequenceOrder: "asc" }],
       include: {
         order: { select: { id: true, orderNumber: true, customerName: true } },

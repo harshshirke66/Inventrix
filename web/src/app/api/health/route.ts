@@ -14,7 +14,7 @@ export async function GET() {
   const aiUrl = process.env.AI_SERVICE_URL || "http://localhost:8000";
   try {
     const res = await fetch(`${aiUrl}/health`, {
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(4000),
       cache: "no-store",
     });
     if (res.ok) {

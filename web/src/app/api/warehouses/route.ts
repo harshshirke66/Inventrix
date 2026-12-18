@@ -10,8 +10,9 @@ const createWarehouseSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "warehouses:read");
+    const session = await requireAuth(request, "warehouses:read");
     const warehouses = await prisma.warehouse.findMany({
+      where: { orgId: session.orgId },
       orderBy: { name: "asc" },
       include: {
         zones: { orderBy: { code: "asc" } },
@@ -58,8 +59,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = createWarehouseSchema.parse(body);
 
-    const existing = await prisma.warehouse.findUnique({
-      where: { code: parsed.code },
+    const existing = await prisma.warehouse.findFirst({
+      where: { orgId: session.orgId, code: parsed.code },
     });
     if (existing) {
       return apiError("Warehouse code already exists", 409);
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
 
     const warehouse = await prisma.warehouse.create({
       data: {
+        orgId: session.orgId,
         code: parsed.code,
         name: parsed.name,
         address: parsed.address ?? null,

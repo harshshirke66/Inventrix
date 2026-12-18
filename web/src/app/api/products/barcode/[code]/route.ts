@@ -6,7 +6,7 @@ export async function GET(
   context: { params: Promise<{ code: string }> }
 ) {
   try {
-    await requireAuth(request, "products:read");
+    const session = await requireAuth(request, "products:read");
     const { code } = await context.params;
     const trimmed = decodeURIComponent(code).trim();
     if (!trimmed) {
@@ -15,6 +15,7 @@ export async function GET(
 
     const product = await prisma.product.findFirst({
       where: {
+        orgId: session.orgId,
         isArchived: false,
         OR: [{ barcode: trimmed }, { sku: trimmed.toUpperCase() }],
       },

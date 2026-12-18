@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 export interface OrderLineInput {
@@ -13,6 +14,7 @@ export interface CreateOrderInput {
   notes?: string;
   items: OrderLineInput[];
   createdById: string;
+  orgId: string;
 }
 
 export class OrderError extends Error {
@@ -25,7 +27,22 @@ export class OrderError extends Error {
   }
 }
 
+async function lockOrder(tx: Prisma.TransactionClient, orderId: string, orgId: string) {
+  await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+  const order = await tx.order.findFirst({ where: { id: orderId, warehouse: { orgId } } });
+  if (!order) {
+    throw new OrderError("Order not found", 404);
+  }
+  return order;
+}
+
 export async function createOrderAndReserve(input: CreateOrderInput) {
+  // One line per product: an order holds a single item row for each.
+  const quantities = new Map<string, number>();
+  for (const item of input.items) {
+    quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+  }
+
   if (!input.items.length) {
     throw new OrderError("Order must contain at least one item", 400);
   }
@@ -37,8 +54,8 @@ export async function createOrderAndReserve(input: CreateOrderInput) {
   }
 
   return prisma.$transaction(async (tx) => {
-    const warehouse = await tx.warehouse.findUnique({
-      where: { id: input.warehouseId },
+    const warehouse = await tx.warehouse.findFirst({
+      where: { id: input.warehouseId, orgId: input.orgId },
     });
     if (!warehouse) {
       throw new OrderError("Warehouse not found", 404);
@@ -60,9 +77,10 @@ export async function createOrderAndReserve(input: CreateOrderInput) {
 
     let taskSeq = 1;
 
-    for (const line of input.items) {
-      const product = await tx.product.findUnique({
-        where: { id: line.productId },
+    for (const [productId, quantity] of quantities) {
+      const line = { productId, quantity };
+      const product = await tx.product.findFirst({
+        where: { id: line.productId, orgId: input.orgId },
         select: { id: true, sku: true, name: true, isArchived: true },
       });
       if (!product || product.isArchived) {
@@ -178,7 +196,12 @@ export async function createOrderAndReserve(input: CreateOrderInput) {
   });
 }
 
-export async function confirmPickingTask(taskId: string, pickedQty: number, operatorId: string) {
+export async function confirmPickingTask(
+  taskId: string,
+  pickedQty: number,
+  operatorId: string,
+  orgId: string
+) {
   if (pickedQty <= 0) {
     throw new OrderError("Picked quantity must be greater than zero", 400);
   }
@@ -191,6 +214,13 @@ export async function confirmPickingTask(taskId: string, pickedQty: number, oper
     if (!task) {
       throw new OrderError("Picking task not found", 404);
     }
+    // Picking and cancelling take this lock, so they cannot run over each other.
+    const order = await lockOrder(tx, task.orderId, orgId);
+    if (order.status === "CANCELLED" || order.status === "COMPLETED") {
+      throw new OrderError(`Cannot pick for a ${order.status.toLowerCase()} order`, 409);
+    }
+    const fresh = await tx.pickingTask.findUniqueOrThrow({ where: { id: taskId } });
+    task.status = fresh.status;
     if (task.status === "COMPLETED") {
       throw new OrderError("Picking task is already completed", 409);
     }
@@ -207,7 +237,7 @@ export async function confirmPickingTask(taskId: string, pickedQty: number, oper
       FOR UPDATE
     `;
     const inv = invRows[0];
-    if (!inv || inv.quantity < pickedQty || inv.reserved_quantity < pickedQty) {
+    if (!inv || inv.quantity < pickedQty || inv.reserved_quantity < task.quantity) {
       throw new OrderError("Inventory reservation state mismatch", 409);
     }
 
@@ -216,7 +246,8 @@ export async function confirmPickingTask(taskId: string, pickedQty: number, oper
       where: { id: inv.id },
       data: {
         quantity: newQty,
-        reservedQuantity: inv.reserved_quantity - pickedQty,
+        // A short pick closes the task, so the whole reservation is given up.
+        reservedQuantity: inv.reserved_quantity - task.quantity,
       },
     });
 
@@ -280,12 +311,9 @@ export async function confirmPickingTask(taskId: string, pickedQty: number, oper
   });
 }
 
-export async function cancelOrderAndRelease(orderId: string, userId: string) {
+export async function cancelOrderAndRelease(orderId: string, userId: string, orgId: string) {
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({ where: { id: orderId } });
-    if (!order) {
-      throw new OrderError("Order not found", 404);
-    }
+    const order = await lockOrder(tx, orderId, orgId);
     if (order.status === "COMPLETED" || order.status === "PICKED" || order.status === "CANCELLED") {
       throw new OrderError(`Cannot cancel order in ${order.status} state`, 409);
     }

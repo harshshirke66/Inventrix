@@ -11,8 +11,9 @@ const updateUserSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "users:manage");
+    const session = await requireAuth(request, "users:manage");
     const users = await prisma.user.findMany({
+      where: { orgId: session.orgId },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -35,8 +36,19 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const parsed = updateUserSchema.parse(body);
 
+    // Keeps at least the acting admin able to manage users.
     if (parsed.userId === session.sub && parsed.isActive === false) {
       return apiError("You cannot deactivate your own account", 400);
+    }
+    if (parsed.userId === session.sub && parsed.role && parsed.role !== session.role) {
+      return apiError("You cannot change your own role", 400);
+    }
+
+    const member = await prisma.user.findFirst({
+      where: { id: parsed.userId, orgId: session.orgId },
+    });
+    if (!member) {
+      return apiError("User not found", 404);
     }
 
     const updated = await prisma.user.update({

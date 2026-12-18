@@ -16,7 +16,7 @@ export async function POST(
     const body = await request.json();
     const parsed = confirmSchema.parse(body);
 
-    const result = await confirmPickingTask(taskId, parsed.pickedQty, session.sub);
+    const result = await confirmPickingTask(taskId, parsed.pickedQty, session.sub, session.orgId);
     return apiSuccess(result);
   } catch (error) {
     if (error instanceof OrderError) {

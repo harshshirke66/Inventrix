@@ -6,11 +6,11 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAuth(request, "orders:read");
+    const session = await requireAuth(request, "orders:read");
     const { id } = await context.params;
 
-    const order = await prisma.order.findUnique({
-      where: { id },
+    const order = await prisma.order.findFirst({
+      where: { id, warehouse: { orgId: session.orgId } },
       include: {
         pickingTasks: {
           where: { status: { not: "COMPLETED" } },

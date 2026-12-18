@@ -16,8 +16,9 @@ function toSlug(value: string): string {
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "products:read");
+    const session = await requireAuth(request, "products:read");
     const categories = await prisma.category.findMany({
+      where: { orgId: session.orgId },
       orderBy: { name: "asc" },
       include: { _count: { select: { products: true } } },
     });
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     const slug = toSlug(parsed.name);
 
     const existing = await prisma.category.findFirst({
-      where: { OR: [{ name: parsed.name }, { slug }] },
+      where: { orgId: session.orgId, OR: [{ name: parsed.name }, { slug }] },
     });
     if (existing) {
       return apiError("Category already exists", 409);
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
 
     const category = await prisma.category.create({
       data: {
+        orgId: session.orgId,
         name: parsed.name,
         slug,
         description: parsed.description ?? null,

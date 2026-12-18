@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getCurrentSession } from "@/lib/session";
 import { AppShell } from "@/components/app-shell";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const session = await getSessionFromRequest();
+  const session = await getCurrentSession();
   if (!session) {
     redirect("/login");
   }

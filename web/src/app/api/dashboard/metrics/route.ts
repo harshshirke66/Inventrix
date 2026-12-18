@@ -3,7 +3,7 @@ import { apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "dashboard:read");
+    const session = await requireAuth(request, "dashboard:read");
 
     const [
       products,
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       supplierCount,
     ] = await Promise.all([
       prisma.product.findMany({
-        where: { isArchived: false },
+        where: { orgId: session.orgId, isArchived: false },
         select: {
           id: true,
           sku: true,
@@ -24,13 +24,14 @@ export async function GET(request: Request) {
         },
       }),
       prisma.storageLocation.findMany({
-        where: { isActive: true },
+        where: { isActive: true, warehouse: { orgId: session.orgId } },
         select: {
           capacity: true,
           inventory: { select: { quantity: true } },
         },
       }),
       prisma.inventoryTransaction.findMany({
+        where: { warehouse: { orgId: session.orgId } },
         orderBy: { createdAt: "desc" },
         take: 10,
         include: {
@@ -40,11 +41,11 @@ export async function GET(request: Request) {
         },
       }),
       prisma.notification.findMany({
-        where: { isRead: false },
+        where: { orgId: session.orgId, isRead: false },
         orderBy: { createdAt: "desc" },
         take: 10,
       }),
-      prisma.supplier.count({ where: { isActive: true } }),
+      prisma.supplier.count({ where: { orgId: session.orgId, isActive: true } }),
     ]);
 
     let totalUnits = 0;

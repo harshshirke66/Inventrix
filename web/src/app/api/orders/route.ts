@@ -20,8 +20,9 @@ const createOrderSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "orders:read");
+    const session = await requireAuth(request, "orders:read");
     const orders = await prisma.order.findMany({
+      where: { warehouse: { orgId: session.orgId } },
       orderBy: { createdAt: "desc" },
       take: 50,
       include: {
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
       notes: parsed.notes,
       items: parsed.items,
       createdById: session.sub,
+      orgId: session.orgId,
     });
 
     await prisma.auditLog.create({

@@ -19,10 +19,10 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAuth(request, "products:read");
+    const session = await requireAuth(request, "products:read");
     const { id } = await context.params;
-    const product = await prisma.product.findUnique({
-      where: { id },
+    const product = await prisma.product.findFirst({
+      where: { id, orgId: session.orgId },
       include: {
         category: true,
         inventory: {
@@ -56,17 +56,26 @@ export async function PATCH(
     const body = await request.json();
     const parsed = updateProductSchema.parse(body);
 
-    const existing = await prisma.product.findUnique({ where: { id } });
+    const existing = await prisma.product.findFirst({ where: { id, orgId: session.orgId } });
     if (!existing) {
       return apiError("Product not found", 404);
     }
 
     if (parsed.barcode) {
       const conflict = await prisma.product.findFirst({
-        where: { barcode: parsed.barcode, id: { not: id } },
+        where: { orgId: session.orgId, barcode: parsed.barcode, id: { not: id } },
       });
       if (conflict) {
         return apiError("Barcode is already assigned to another product", 409);
+      }
+    }
+
+    if (parsed.categoryId) {
+      const category = await prisma.category.findFirst({
+        where: { id: parsed.categoryId, orgId: session.orgId },
+      });
+      if (!category) {
+        return apiError("Category not found", 404);
       }
     }
 
@@ -98,7 +107,7 @@ export async function DELETE(
     const session = await requireAuth(request, "products:write");
     const { id } = await context.params;
 
-    const existing = await prisma.product.findUnique({ where: { id } });
+    const existing = await prisma.product.findFirst({ where: { id, orgId: session.orgId } });
     if (!existing) {
       return apiError("Product not found", 404);
     }

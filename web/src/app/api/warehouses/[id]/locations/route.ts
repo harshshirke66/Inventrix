@@ -25,10 +25,10 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireAuth(request, "warehouses:read");
+    const session = await requireAuth(request, "warehouses:read");
     const { id } = await context.params;
 
-    const warehouse = await prisma.warehouse.findUnique({ where: { id } });
+    const warehouse = await prisma.warehouse.findFirst({ where: { id, orgId: session.orgId } });
     if (!warehouse) {
       return apiError("Warehouse not found", 404);
     }
@@ -76,7 +76,7 @@ export async function POST(
     const session = await requireAuth(request, "warehouses:write");
     const { id } = await context.params;
 
-    const warehouse = await prisma.warehouse.findUnique({ where: { id } });
+    const warehouse = await prisma.warehouse.findFirst({ where: { id, orgId: session.orgId } });
     if (!warehouse) {
       return apiError("Warehouse not found", 404);
     }
@@ -102,9 +102,13 @@ export async function POST(
       return apiSuccess({ zone }, 201);
     }
 
-    const zonePrefix = parsed.zoneId
-      ? (await prisma.warehouseZone.findUnique({ where: { id: parsed.zoneId } }))?.code
-      : undefined;
+    const parent = parsed.zoneId
+      ? await prisma.warehouseZone.findFirst({ where: { id: parsed.zoneId, warehouseId: id } })
+      : null;
+    if (parsed.zoneId && !parent) {
+      return apiError("Zone not found in this warehouse", 404);
+    }
+    const zonePrefix = parent?.code;
     const code = [zonePrefix, parsed.rack, parsed.shelf, parsed.bin].filter(Boolean).join("-");
 
     const existingLoc = await prisma.storageLocation.findUnique({

@@ -36,6 +36,7 @@ export default function ProductsPage() {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [page, setPage] = useState(1);
   const [barcodeQuery, setBarcodeQuery] = useState("");
   const [barcodeResult, setBarcodeResult] = useState<ProductItem | null>(null);
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
@@ -56,13 +57,15 @@ export default function ProductsPage() {
   });
 
   const { data: productsData, isLoading } = useQuery({
-    queryKey: ["products", search, categoryFilter, lowStockOnly],
+    queryKey: ["products", search, categoryFilter, lowStockOnly, page],
     queryFn: () => {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ page: String(page) });
       if (search) params.set("search", search);
       if (categoryFilter) params.set("categoryId", categoryFilter);
       if (lowStockOnly) params.set("lowStockOnly", "true");
-      return apiFetch<{ products: ProductItem[] }>(`/api/products?${params.toString()}`);
+      return apiFetch<{ products: ProductItem[]; pagination: { totalPages: number } }>(
+        `/api/products?${params.toString()}`
+      );
     },
   });
 
@@ -308,13 +311,19 @@ export default function ProductsPage() {
                 placeholder="Search SKU, name, barcode..."
                 className="h-8 w-56 pl-8 text-xs"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               />
             </div>
             <select
               className="h-8 rounded-md border border-input bg-card px-2 text-xs"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(1);
+              }}
             >
               <option value="">All Categories</option>
               {categoriesData?.categories.map((c) => (
@@ -326,7 +335,10 @@ export default function ProductsPage() {
             <Button
               variant={lowStockOnly ? "primary" : "outline"}
               size="sm"
-              onClick={() => setLowStockOnly((v) => !v)}
+              onClick={() => {
+              setLowStockOnly((v) => !v);
+              setPage(1);
+            }}
             >
               Low Stock Only
             </Button>
@@ -399,6 +411,24 @@ export default function ProductsPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {(productsData?.pagination.totalPages ?? 1) > 1 && (
+            <div className="mt-3 flex items-center justify-end gap-2 text-xs text-slate-600">
+              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                Previous
+              </Button>
+              <span>
+                Page {page} of {productsData?.pagination.totalPages}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page >= (productsData?.pagination.totalPages ?? 1)}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </Button>
             </div>
           )}
         </CardContent>

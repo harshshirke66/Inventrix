@@ -4,8 +4,9 @@ import { computeReplenishmentQty } from "@/lib/procurement-service";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "procurement:read");
+    const session = await requireAuth(request, "procurement:read");
     const requests = await prisma.replenishmentRequest.findMany({
+      where: { product: { orgId: session.orgId }, status: { not: "CLOSED" } },
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       include: {
         product: {
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
 
     const [products, openPOItems] = await Promise.all([
       prisma.product.findMany({
-        where: { isArchived: false },
+        where: { orgId: session.orgId, isArchived: false },
         include: {
           inventory: { select: { quantity: true, reservedQuantity: true } },
         },
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
       prisma.purchaseOrderItem.findMany({
         where: {
           purchaseOrder: {
+            supplier: { orgId: session.orgId },
             status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT"] },
           },
         },
@@ -114,6 +116,12 @@ export async function POST(request: Request) {
           });
           createdOrUpdated.push(created);
         }
+      } else {
+        // Stock recovered, so an untouched request is no longer needed.
+        await prisma.replenishmentRequest.updateMany({
+          where: { productId: p.id, status: "OPEN" },
+          data: { status: "CLOSED" },
+        });
       }
     }
 

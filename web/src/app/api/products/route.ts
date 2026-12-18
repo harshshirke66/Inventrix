@@ -16,7 +16,7 @@ const createProductSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "products:read");
+    const session = await requireAuth(request, "products:read");
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search")?.trim() ?? "";
     const categoryId = searchParams.get("categoryId")?.trim() ?? "";
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
     const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize") ?? 25)));
 
     const where = {
+      orgId: session.orgId,
       ...(includeArchived ? {} : { isArchived: false }),
       ...(categoryId ? { categoryId } : {}),
       ...(search
@@ -52,8 +53,8 @@ export async function GET(request: Request) {
       prisma.product.findMany({
         where,
         orderBy,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        // Low stock depends on a sum over bins, so that filter pages in memory below.
+        ...(lowStockOnly ? {} : { skip: (page - 1) * pageSize, take: pageSize }),
         include: {
           category: { select: { id: true, name: true } },
           inventory: {
@@ -92,14 +93,15 @@ export async function GET(request: Request) {
         };
       })
       .filter((p) => (lowStockOnly ? p.isLowStock : true));
+    const matching = lowStockOnly ? enriched.length : total;
 
     return apiSuccess({
-      products: enriched,
+      products: lowStockOnly ? enriched.slice((page - 1) * pageSize, page * pageSize) : enriched,
       pagination: {
         page,
         pageSize,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        total: matching,
+        totalPages: Math.max(1, Math.ceil(matching / pageSize)),
       },
     });
   } catch (error) {
@@ -115,20 +117,34 @@ export async function POST(request: Request) {
 
     const barcode = parsed.barcode ? parsed.barcode : null;
 
-    const existingSku = await prisma.product.findUnique({ where: { sku: parsed.sku } });
+    const existingSku = await prisma.product.findFirst({
+      where: { orgId: session.orgId, sku: parsed.sku },
+    });
     if (existingSku) {
       return apiError(`SKU ${parsed.sku} already exists`, 409);
     }
 
     if (barcode) {
-      const existingBarcode = await prisma.product.findUnique({ where: { barcode } });
+      const existingBarcode = await prisma.product.findFirst({
+        where: { orgId: session.orgId, barcode },
+      });
       if (existingBarcode) {
         return apiError(`Barcode ${barcode} is already assigned to another product`, 409);
       }
     }
 
+    if (parsed.categoryId) {
+      const category = await prisma.category.findFirst({
+        where: { id: parsed.categoryId, orgId: session.orgId },
+      });
+      if (!category) {
+        return apiError("Category not found", 404);
+      }
+    }
+
     const product = await prisma.product.create({
       data: {
+        orgId: session.orgId,
         sku: parsed.sku,
         barcode,
         name: parsed.name,

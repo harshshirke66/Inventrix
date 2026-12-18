@@ -26,8 +26,9 @@ const linkProductSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request, "suppliers:read");
+    const session = await requireAuth(request, "suppliers:read");
     const suppliers = await prisma.supplier.findMany({
+      where: { orgId: session.orgId },
       orderBy: { name: "asc" },
       include: {
         supplierProducts: {
@@ -50,6 +51,13 @@ export async function POST(request: Request) {
 
     if (body?.action === "link_product") {
       const parsed = linkProductSchema.parse(body);
+      const [supplier, product] = await Promise.all([
+        prisma.supplier.findFirst({ where: { id: parsed.supplierId, orgId: session.orgId } }),
+        prisma.product.findFirst({ where: { id: parsed.productId, orgId: session.orgId } }),
+      ]);
+      if (!supplier || !product) {
+        return apiError("Supplier or product not found", 404);
+      }
       const link = await prisma.supplierProduct.upsert({
         where: {
           supplierId_productId: {
@@ -81,7 +89,7 @@ export async function POST(request: Request) {
 
     const parsed = createSupplierSchema.parse(body);
     const existing = await prisma.supplier.findFirst({
-      where: { name: { equals: parsed.name, mode: "insensitive" } },
+      where: { orgId: session.orgId, name: { equals: parsed.name, mode: "insensitive" } },
     });
     if (existing) {
       return apiError("A supplier with this name already exists", 409);
@@ -89,6 +97,7 @@ export async function POST(request: Request) {
 
     const supplier = await prisma.supplier.create({
       data: {
+        orgId: session.orgId,
         name: parsed.name,
         contactName: parsed.contactName || null,
         email: parsed.email || null,
