@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { ROLE_LABELS, USER_ROLES, type UserRole } from "@/lib/rbac";
+import { ROLE_LABELS, type UserRole } from "@/lib/rbac";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,12 +19,15 @@ interface UserRecord {
   createdAt: string;
 }
 
+/** The two roles this build hands out; the others still work for accounts that have them. */
+const OFFERED_ROLES: UserRole[] = ["ADMIN", "WAREHOUSE_MANAGER"];
+
 export default function UsersSettingsPage() {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<UserRole>("WAREHOUSE_OPERATOR");
+  const [role, setRole] = useState<UserRole>("WAREHOUSE_MANAGER");
   const [error, setError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -92,6 +95,8 @@ export default function UsersSettingsPage() {
             />
             <Input
               type="email"
+              name="new-user-email"
+              autoComplete="off"
               placeholder="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -99,6 +104,8 @@ export default function UsersSettingsPage() {
             />
             <Input
               type="password"
+              name="new-user-password"
+              autoComplete="new-password"
               placeholder="Min 8 chars"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -110,7 +117,7 @@ export default function UsersSettingsPage() {
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
             >
-              {USER_ROLES.map((r) => (
+              {OFFERED_ROLES.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABELS[r]}
                 </option>
@@ -160,7 +167,8 @@ export default function UsersSettingsPage() {
                             updateUser.mutate({ userId: u.id, role: e.target.value as UserRole })
                           }
                         >
-                          {USER_ROLES.map((r) => (
+                          {/* An account may already hold a role that is no longer offered. */}
+                          {[...new Set([...OFFERED_ROLES, u.role])].map((r) => (
                             <option key={r} value={r}>
                               {ROLE_LABELS[r]}
                             </option>
