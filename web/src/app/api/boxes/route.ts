@@ -2,23 +2,29 @@ import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { MAX_BOXES } from "@/lib/box-service";
 
-/** Looks up one box by its code, or lists the boxes of a product. */
+/** One box by its code, the boxes of a product, or every box still to be scanned in. */
 export async function GET(request: Request) {
   try {
     const session = await requireAuth(request, "inventory:read");
     const { searchParams } = new URL(request.url);
     const code = searchParams.get("code")?.trim().toUpperCase();
     const productId = searchParams.get("productId")?.trim();
-    if (!code && !productId) {
+    const pending = searchParams.get("pending") === "1";
+    if (!code && !productId && !pending) {
       return apiError("Give a box code or a product", 400);
     }
 
     const boxes = await prisma.stockBox.findMany({
       where: {
         product: { orgId: session.orgId },
-        ...(code ? { code } : { productId, removedAt: null }),
+        ...(code
+          ? { code }
+          : productId
+            ? { productId, removedAt: null }
+            : { scannedAt: null, removedAt: null }),
       },
-      orderBy: { seq: "desc" },
+      // Waiting boxes are worked oldest first.
+      orderBy: pending && !code && !productId ? [{ createdAt: "asc" }, { seq: "asc" }] : { seq: "desc" },
       take: MAX_BOXES,
       include: {
         product: { select: { name: true, sku: true, unitOfMeasure: true } },

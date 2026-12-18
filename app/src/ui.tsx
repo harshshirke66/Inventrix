@@ -10,6 +10,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { API_URL, authHeaders } from "./api";
 import { colors } from "./theme";
@@ -62,6 +63,11 @@ export function Button({
       )}
     </Pressable>
   );
+}
+
+/** A scrolling screen that keeps the field being typed in above the keyboard and its toolbar. */
+export function FormScroll(props: ComponentProps<typeof KeyboardAwareScrollView>) {
+  return <KeyboardAwareScrollView bottomOffset={62} keyboardShouldPersistTaps="handled" {...props} />;
 }
 
 export function Field({ label, ...props }: ComponentProps<typeof TextInput> & { label: string }) {

@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { KeyboardProvider, KeyboardToolbar } from "react-native-keyboard-controller";
 import { AuthProvider, useAuth } from "../src/auth";
 import { colors } from "../src/theme";
 import { Button, Message } from "../src/ui";
@@ -66,8 +67,12 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <StatusBar style="dark" />
-        <Screens />
+        <KeyboardProvider>
+          <StatusBar style="dark" />
+          <Screens />
+          {/* Previous, next and done buttons above the keyboard, on every screen. */}
+          <KeyboardToolbar />
+        </KeyboardProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Image, KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "../src/auth";
 import { colors } from "../src/theme";
-import { Button, Field, Message, styles } from "../src/ui";
+import { Button, Field, Message, FormScroll, styles } from "../src/ui";
 
 export default function Login() {
   const { signIn } = useAuth();
@@ -29,8 +29,7 @@ export default function Login() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.navy }}>
       <StatusBar style="light" />
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      <FormScroll contentContainerStyle={{ flexGrow: 1 }}>
           <View style={{ flexGrow: 1, justifyContent: "flex-end", padding: 28, gap: 8 }}>
             <View style={{ width: 48, height: 5, borderRadius: 3, backgroundColor: colors.red }} />
             <Text style={{ color: "#fff", fontSize: 30, fontWeight: "800" }}>
@@ -78,8 +77,7 @@ export default function Login() {
               First time? Use the temporary password your admin gave you.
             </Text>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </FormScroll>
     </SafeAreaView>
   );
 }

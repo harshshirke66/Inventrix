@@ -1,3 +1,5 @@
+import { useCallback } from "react";
+import { useFocusEffect } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 
@@ -40,8 +42,29 @@ export interface Movement {
   performedBy: { name: string } | null;
 }
 
+/** Stock is added on the website, so what is on screen is re-read on every visit. */
+function useFresh<T extends { refetch: () => unknown }>(query: T): T {
+  const { refetch } = query;
+  useFocusEffect(
+    useCallback(() => {
+      void refetch();
+    }, [refetch])
+  );
+  return query;
+}
+
+/** Boxes that have stock and a barcode but no worker has scanned yet. */
+export const useToScan = () =>
+  useFresh(
+    useQuery({
+      queryKey: ["boxes", "pending"],
+      queryFn: () => api<{ boxes: Box[] }>("/api/boxes?pending=1").then((r) => r.boxes),
+      refetchInterval: 15_000,
+    })
+  );
+
 export const useProducts = () =>
-  useQuery({
+  useFresh(useQuery({
     queryKey: ["products"],
     queryFn: async () => {
       const all: Product[] = [];
@@ -54,16 +77,16 @@ export const useProducts = () =>
       }
       return all;
     },
-  });
+  }));
 
 export const useMovements = () =>
-  useQuery({
+  useFresh(useQuery({
     queryKey: ["movements"],
     queryFn: () =>
       api<{ transactions: Movement[] }>("/api/inventory/transactions?limit=20").then(
         (r) => r.transactions
       ),
-  });
+  }));
 
 export type Status = "ok" | "low" | "out" | "new";
 

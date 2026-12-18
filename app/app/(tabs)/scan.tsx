@@ -1,18 +1,18 @@
-import { useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { useMutation } from "@tanstack/react-query";
-import { useCallback } from "react";
 import { api, ApiError } from "../../src/api";
-import type { Box } from "../../src/data";
+import { useToScan, type Box } from "../../src/data";
 import { colors } from "../../src/theme";
-import { Button, Card, Field, Message, styles } from "../../src/ui";
+import { Button, Card, Field, Message, FormScroll, styles } from "../../src/ui";
 
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
   const [typed, setTyped] = useState("");
+  const waiting = useToScan();
   // The camera is only on while this tab is showing.
   const [focused, setFocused] = useState(false);
   useFocusEffect(
@@ -70,11 +70,7 @@ export default function Scan() {
   const box = scan.data?.box;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
+    <FormScroll style={styles.screen} contentContainerStyle={styles.content}>
       <View
         style={{ height: 300, borderRadius: 20, overflow: "hidden", backgroundColor: colors.navy }}
       >
@@ -161,6 +157,37 @@ export default function Scan() {
           />
         </Card>
       )}
-    </ScrollView>
+
+      {!paused && (
+        <Card>
+          <Text style={styles.heading}>
+            To scan in{waiting.data ? ` (${waiting.data.length})` : ""}
+          </Text>
+          {waiting.error && <Message text={waiting.error.message} error />}
+          {!waiting.data?.length && !waiting.error && (
+            <Text style={styles.muted}>
+              {waiting.isLoading ? "Loading..." : "All boxes are scanned in."}
+            </Text>
+          )}
+          {waiting.data?.slice(0, 50).map((b) => (
+            <View
+              key={`${b.product.sku}-${b.code}`}
+              style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 10, gap: 2 }}
+            >
+              <Text style={styles.heading}>{b.product.name}</Text>
+              <Text style={styles.text}>
+                {b.code} · {b.quantity} {b.product.unitOfMeasure}
+              </Text>
+              <Text style={styles.muted}>
+                Keep at {b.location.warehouse.code} / {b.location.code}
+              </Text>
+            </View>
+          ))}
+          {(waiting.data?.length ?? 0) > 50 && (
+            <Text style={styles.muted}>Showing the first 50.</Text>
+          )}
+        </Card>
+      )}
+    </FormScroll>
   );
 }

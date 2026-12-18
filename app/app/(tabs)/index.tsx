@@ -7,6 +7,7 @@ import {
   statusOf,
   useMovements,
   useProducts,
+  useToScan,
   type Status,
 } from "../../src/data";
 import { colors } from "../../src/theme";
@@ -16,6 +17,7 @@ export default function Home() {
   const { user } = useAuth();
   const products = useProducts();
   const movements = useMovements();
+  const waiting = useToScan().data?.length;
   const count = (status: Status) =>
     products.data?.filter((p) => statusOf(p) === status).length ?? "–";
 
@@ -56,7 +58,9 @@ export default function Home() {
           <View style={{ flex: 1 }}>
             <Text style={{ color: "#fff", fontSize: 18, fontWeight: "800" }}>Scan a box</Text>
             <Text style={{ color: "#cbd2e1", fontSize: 13 }}>
-              Scan it in and see where it belongs
+              {waiting
+                ? `${waiting} box${waiting === 1 ? "" : "es"} waiting to be scanned`
+                : "Scan it in and see where it belongs"}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color="#fff" />

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../src/api";
@@ -7,7 +7,7 @@ import { useAuth } from "../../src/auth";
 import { statusOf, useProducts, type Box, type Product } from "../../src/data";
 import { colors } from "../../src/theme";
 import { STOCK_UNITS, toBaseQuantity, unitsFor } from "../../src/units";
-import { Button, Card, Chips, Field, Message, Photo, StatusBadge, styles } from "../../src/ui";
+import { Button, Card, Chips, Field, Message, Photo, StatusBadge, FormScroll, styles } from "../../src/ui";
 
 type Action = "INWARD" | "OUTWARD";
 const PACKAGE_UNITS = ["box", "carton", "packet", "bag", "drum", "pallet", "roll"];
@@ -64,9 +64,9 @@ function Details({ product }: { product: Product }) {
   }
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
+    <View style={styles.screen}>
       <Stack.Screen options={{ title: product.name }} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <FormScroll contentContainerStyle={styles.content}>
         <Card>
           <View style={styles.row}>
             <Photo path={product.imageUrl} size={84} />
@@ -152,8 +152,8 @@ function Details({ product }: { product: Product }) {
             </View>
           ))}
         </Card>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </FormScroll>
+    </View>
   );
 }
 

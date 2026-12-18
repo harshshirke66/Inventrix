@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, ScrollView, Text } from "react-native";
+import { Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../src/auth";
-import { Button, Field, Message, styles } from "../src/ui";
+import { Button, Field, Message, FormScroll, styles } from "../src/ui";
 
 export default function ChangePassword() {
   const { user, changePassword, signOut } = useAuth();
@@ -25,11 +25,9 @@ export default function ChangePassword() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: "center" }]}
-          keyboardShouldPersistTaps="handled"
-        >
+      <FormScroll
+        contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: "center" }]}
+      >
           <Text style={styles.title}>Set your password</Text>
           <Text style={styles.muted}>
             Welcome {user?.name}. Replace the temporary password with one only you know.
@@ -57,8 +55,7 @@ export default function ChangePassword() {
             disabled={password.length < 8 || password !== confirm}
           />
           <Button title="Sign out" outline onPress={() => void signOut()} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </FormScroll>
     </SafeAreaView>
   );
 }

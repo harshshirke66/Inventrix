@@ -21,6 +21,7 @@ export default function Stock() {
       refreshing={products.isRefetching}
       onRefresh={() => void products.refetch()}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
           <TextInput
