@@ -15,12 +15,14 @@ const requestSchema = z.object({
     .min(1)
     .max(3),
   notes: z.string().trim().max(500).default(""),
+  /** Width divided by height of the first image; used to size the floor of a drawing. */
+  imageAspect: z.number().positive().max(20).optional(),
 });
 
 export async function POST(request: Request) {
   try {
     await requireAuth(request, "warehouses:write");
-    const parsed = requestSchema.parse(await request.json());
+    const { imageAspect, ...parsed } = requestSchema.parse(await request.json());
 
     const aiUrl = process.env.AI_SERVICE_URL || "http://localhost:8000";
     let res: Response;
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
     }
 
     const json = (await res.json()) as { layout?: { notes?: unknown } };
-    const layout = normalizeLayout(json.layout);
+    const layout = normalizeLayout(json.layout, imageAspect);
     if (!layout.elements.length) {
       return apiError("No racks or areas were detected. Try a clearer photo or a blueprint.", 422);
     }

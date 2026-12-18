@@ -21,6 +21,7 @@ const layoutSchema = z.object({
         id: z.string().min(1).max(40),
         type: z.enum(ELEMENT_TYPES),
         label: z.string().trim().min(1).max(20),
+        name: z.string().max(40).optional(),
         x: percent,
         y: percent,
         w: percent,

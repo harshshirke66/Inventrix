@@ -13,12 +13,27 @@ export const ELEMENT_STYLES: Record<ElementType, { label: string; fill: string; 
   cold: { label: "Fridge / Cold", fill: "#cffafe", stroke: "#0891b2" },
   hazmat: { label: "Hazmat", fill: "#fef3c7", stroke: "#d97706" },
   high_value: { label: "High-Value", fill: "#ede9fe", stroke: "#7c3aed" },
+  pallet: { label: "Pallet Area", fill: "#ffedd5", stroke: "#ea580c" },
+  conveyor: { label: "Conveyor", fill: "#94a3b8", stroke: "#334155" },
+  lane: { label: "Traffic Lane", fill: "#60a5fa", stroke: "#3b82f6" },
+  area: { label: "Marked Area", fill: "#fef9c3", stroke: "#eab308" },
   dock: { label: "Loading Dock", fill: "#e2e8f0", stroke: "#475569" },
   office: { label: "Office", fill: "#f1f5f9", stroke: "#94a3b8" },
   entrance: { label: "Entrance", fill: "#dcfce7", stroke: "#16a34a" },
 };
 
 const WIDTH = 1000;
+
+/** Floor markings go underneath so they never hide racks. */
+const LAYER: Partial<Record<ElementType, number>> = { area: 0, lane: 1 };
+
+function drawOrder(elements: LayoutElement[]) {
+  return [...elements].sort((a, b) => (LAYER[a.type] ?? 2) - (LAYER[b.type] ?? 2));
+}
+
+export function caption(el: LayoutElement) {
+  return el.type === "area" ? (el.name ?? el.label) : el.label;
+}
 
 interface FloorPlanProps {
   layout: WarehouseLayout;
@@ -73,7 +88,7 @@ export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: F
       role="img"
       aria-label="Warehouse floor map"
     >
-      {layout.elements.map((el) => {
+      {drawOrder(layout.elements).map((el) => {
         const style = ELEMENT_STYLES[el.type];
         const x = (el.x / 100) * WIDTH;
         const y = (el.y / 100) * height;
@@ -83,7 +98,10 @@ export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: F
         const fill =
           used === undefined || used < 70 ? style.fill : used < 90 ? "#fde68a" : "#fecaca";
         const vertical = h > w * 1.4;
-        const size = Math.max(10, Math.min(26, (vertical ? w : h) * 0.45));
+        const isArea = el.type === "area";
+        const size = Math.max(10, Math.min(isArea ? 15 : 26, (vertical ? w : h) * 0.45));
+        // Zone names sit on the lower edge so items inside the zone do not cover them.
+        const textY = isArea && !vertical ? y + h - size * 0.8 : y + h / 2;
         return (
           <g
             key={el.id}
@@ -92,9 +110,9 @@ export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: F
             style={{ cursor: onMove ? "move" : onSelect ? "pointer" : "default" }}
           >
             <title>
-              {`${el.label} (${style.label})`}
-              {isStorage(el.type) ? ` • ${el.shelves} shelves × ${el.bins} bins` : ""}
-              {used === undefined ? "" : ` • ${used}% full`}
+              {`${el.name || el.label} (${style.label})` +
+                (isStorage(el.type) ? ` • ${el.shelves} shelves × ${el.bins} bins` : "") +
+                (used === undefined ? "" : ` • ${used}% full`)}
             </title>
             <rect
               x={x}
@@ -108,7 +126,7 @@ export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: F
             />
             <text
               x={x + w / 2}
-              y={y + h / 2}
+              y={textY}
               fontSize={size}
               fill="#0f172a"
               textAnchor="middle"
@@ -116,7 +134,7 @@ export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: F
               transform={vertical ? `rotate(-90 ${x + w / 2} ${y + h / 2})` : undefined}
               style={{ userSelect: "none" }}
             >
-              {el.label}
+              {el.type === "lane" || el.type === "conveyor" ? "" : caption(el)}
               {used === undefined ? "" : ` ${used}%`}
             </text>
           </g>

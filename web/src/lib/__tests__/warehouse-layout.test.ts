@@ -6,6 +6,7 @@ import {
   layoutProblem,
   normalizeLayout,
 } from "../warehouse-layout";
+import { buildBlocks, paintOrder } from "../floor-3d";
 
 describe("Warehouse floor layout", () => {
   it("cleans model output and numbers racks in walking order", () => {
@@ -63,5 +64,47 @@ describe("Warehouse floor layout", () => {
       ],
     });
     assert.match(layoutProblem(big)!, /limit/);
+  });
+
+  it("re-bases drawing boxes onto the outer walls", () => {
+    const layout = normalizeLayout(
+      {
+        view: "plan",
+        floor: [100, 200, 900, 800],
+        elements: [
+          { type: "rack", box: [100, 200, 180, 500] },
+          { type: "pallet", box: [500, 650, 900, 800], name: "Inspection", bins: 6 },
+          { type: "rack", box: [5, 5, 1, 1], x: 50, y: 0, w: 5, h: 5 },
+        ],
+      },
+      1.5
+    );
+    assert.equal(layout.aspect, 2);
+    const [first, , pallet] = layout.elements;
+    assert.deepEqual([first!.x, first!.y, first!.w, first!.h], [0, 0, 10, 50]);
+    assert.deepEqual(
+      [pallet!.label, pallet!.x, pallet!.y, pallet!.w, pallet!.shelves, pallet!.bins],
+      ["P1", 50, 75, 50, 1, 6]
+    );
+    assert.equal(buildLayoutBins(layout, 100, 40).filter((b) => b.type === "pallet").length, 6);
+  });
+
+  it("paints far blocks first and keeps blocks on the floor when rotated", () => {
+    const layout = normalizeLayout({
+      aspect: 2,
+      elements: [
+        { type: "rack", x: 60, y: 10, w: 10, h: 80 },
+        { type: "rack", x: 0, y: 0, w: 50, h: 5 },
+      ],
+    });
+    for (let turns = 0; turns < 4; turns++) {
+      const { width, depth, blocks } = buildBlocks(layout, turns);
+      for (const b of blocks) {
+        assert.ok(b.x1 >= 0 && b.y1 >= 0 && b.x2 <= width + 0.01 && b.y2 <= depth + 0.01);
+        assert.ok(b.x2 > b.x1 && b.y2 > b.y1);
+      }
+    }
+    const order = paintOrder(buildBlocks(layout, 0).blocks).map((b) => b.element.w);
+    assert.deepEqual(order, [50, 10]);
   });
 });

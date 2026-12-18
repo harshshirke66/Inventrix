@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ELEMENT_STYLES, FloorPlan, FloorPlanLegend } from "@/components/floor-plan";
+import { ELEMENT_STYLES, FloorPlanLegend } from "@/components/floor-plan";
+import { FloorView } from "@/components/floor-view";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import {
   countLayoutBins,
@@ -23,6 +24,8 @@ const MAX_UPLOAD_CHARS = 4_000_000;
 interface Upload {
   mime_type: string;
   data: string;
+  /** Width divided by height, for images. */
+  aspect?: number;
 }
 
 function readAsDataUrl(file: Blob): Promise<string> {
@@ -50,7 +53,11 @@ async function toUpload(file: File): Promise<Upload> {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   const url = canvas.toDataURL("image/jpeg", 0.8);
-  return { mime_type: "image/jpeg", data: url.slice(url.indexOf(",") + 1) };
+  return {
+    mime_type: "image/jpeg",
+    data: url.slice(url.indexOf(",") + 1),
+    aspect: canvas.width / canvas.height,
+  };
 }
 
 interface LayoutBuilderProps {
@@ -72,14 +79,15 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
     setError(null);
     setBusy(true);
     try {
-      const images = await Promise.all(files.map(toUpload));
+      const uploads = await Promise.all(files.map(toUpload));
+      const images = uploads.map(({ mime_type, data }) => ({ mime_type, data }));
       if (images.reduce((sum, i) => sum + i.data.length, 0) > MAX_UPLOAD_CHARS) {
         setError("Files are too large. Use fewer files or a smaller PDF.");
         return;
       }
       const result = await apiFetch<{ layout: WarehouseLayout; notes: string }>(
         "/api/onboarding/layout",
-        { method: "POST", body: JSON.stringify({ images, notes }) }
+        { method: "POST", body: JSON.stringify({ images, notes, imageAspect: uploads[0]?.aspect }) }
       );
       onChange(result.layout);
       setAiNotes(result.notes);
@@ -117,8 +125,8 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
           y: 40,
           w: storage ? 8 : 16,
           h: storage ? 25 : 10,
-          shelves: type === "cold" ? 1 : 4,
-          bins: type === "cold" ? 1 : 3,
+          shelves: type === "cold" || type === "pallet" ? 1 : 4,
+          bins: type === "cold" ? 1 : type === "pallet" ? 4 : 3,
         },
       ],
     });
@@ -127,7 +135,7 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
 
   function numberField(label: string, key: "w" | "h" | "shelves" | "bins", max: number) {
     if (!selected) return null;
-    const min = key === "w" || key === "h" ? 2 : 1;
+    const min = 1;
     return (
       <label className="space-y-1 text-[11px] text-slate-600">
         {label}
@@ -190,7 +198,7 @@ export function LayoutBuilder({ layout, onChange }: LayoutBuilderProps) {
       <p className="text-[11px] text-slate-500">
         Check the map against your warehouse. Drag to move, click to edit, or add items.
       </p>
-      <FloorPlan
+      <FloorView
         layout={layout}
         selectedId={selectedId}
         onSelect={setSelectedId}

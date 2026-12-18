@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { LayoutBuilder } from "@/components/layout-builder";
-import { FloorPlan } from "@/components/floor-plan";
+import { FloorView } from "@/components/floor-view";
 import {
   countLayoutBins,
   isStorage,
@@ -745,7 +745,7 @@ export default function RegisterWizardPage() {
                               units, {countLayoutBins(layout)} bins
                             </span>
                           </div>
-                          <FloorPlan layout={layout} />
+                          <FloorView layout={layout} />
                         </>
                       ) : (
                         <>

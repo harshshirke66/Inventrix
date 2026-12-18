@@ -5,6 +5,10 @@ export const ELEMENT_TYPES = [
   "cold",
   "hazmat",
   "high_value",
+  "pallet",
+  "conveyor",
+  "lane",
+  "area",
   "dock",
   "office",
   "entrance",
@@ -16,6 +20,8 @@ export interface LayoutElement {
   id: string;
   type: ElementType;
   label: string;
+  /** What the drawing calls it, e.g. "Work Cell". */
+  name?: string;
   /** Position and size as percentages of the floor (0-100). */
   x: number;
   y: number;
@@ -38,11 +44,19 @@ export const STORAGE_ZONES = {
   cold: { code: "COLD", name: "Cold Storage & Fridges", handlingType: "COLD", prefix: "FRIDGE-" },
   hazmat: { code: "HAZ", name: "Hazardous Materials", handlingType: "HAZMAT", prefix: "H" },
   high_value: { code: "HV", name: "High-Value Secured", handlingType: "HIGH_VALUE", prefix: "V" },
+  pallet: { code: "PLT", name: "Pallet / Staging Areas", handlingType: "STANDARD", prefix: "P" },
 } as const;
 
 export type StorageType = keyof typeof STORAGE_ZONES;
 
-const OTHER_PREFIX = { dock: "DOCK-", office: "OFFICE-", entrance: "GATE-" } as const;
+const OTHER_PREFIX = {
+  conveyor: "CONV-",
+  lane: "LANE-",
+  area: "AREA-",
+  dock: "DOCK-",
+  office: "OFFICE-",
+  entrance: "GATE-",
+} as const;
 
 export function isStorage(type: ElementType): type is StorageType {
   return type in STORAGE_ZONES;
@@ -64,13 +78,36 @@ export function nextLabel(type: ElementType, elements: LayoutElement[]): string 
   return `${prefix}${n}`;
 }
 
+type Box = [number, number, number, number];
+
+function toBox(value: unknown): Box | null {
+  if (!Array.isArray(value) || value.length !== 4) return null;
+  const [x1, y1, x2, y2] = value.map((v) => clamp(v, 0, 1000, NaN));
+  return x2! > x1! && y2! > y1! ? [x1!, y1!, x2!, y2!] : null;
+}
+
+const DEFAULT_SIZE: Partial<Record<ElementType, [number, number]>> = {
+  cold: [1, 1],
+  pallet: [1, 4],
+};
+
 /**
- * Turns untrusted vision-model output into a valid layout. Elements are numbered
- * top-to-bottom, left-to-right so rack numbers follow the walking order.
+ * Turns untrusted vision-model output into a valid layout. Boxes are given on a 0-1000 grid;
+ * for drawings they are re-based onto the outer walls. Elements are numbered row by row,
+ * left to right, so rack numbers follow the walking order.
  */
-export function normalizeLayout(raw: unknown): WarehouseLayout {
-  const input = (raw ?? {}) as { aspect?: unknown; elements?: unknown };
+export function normalizeLayout(raw: unknown, imageAspect?: number): WarehouseLayout {
+  const input = (raw ?? {}) as {
+    aspect?: unknown;
+    view?: unknown;
+    floor?: unknown;
+    elements?: unknown;
+  };
   const list = Array.isArray(input.elements) ? input.elements : [];
+  const isPlan = input.view === "plan";
+  const floor: Box = (isPlan ? toBox(input.floor) : null) ?? [0, 0, 1000, 1000];
+  const floorW = floor[2] - floor[0];
+  const floorH = floor[3] - floor[1];
 
   const cleaned: Array<Omit<LayoutElement, "id" | "label">> = [];
   for (const item of list) {
@@ -78,27 +115,37 @@ export function normalizeLayout(raw: unknown): WarehouseLayout {
     const e = (item ?? {}) as Record<string, unknown>;
     const type = ELEMENT_TYPES.find((t) => t === e.type);
     if (!type) continue;
-    const w = round(clamp(e.w, 2, 100, 10));
-    const h = round(clamp(e.h, 2, 100, 10));
+
+    const box = toBox(e.box);
+    const x = box ? ((box[0] - floor[0]) / floorW) * 100 : e.x;
+    const y = box ? ((box[1] - floor[1]) / floorH) * 100 : e.y;
+    const w = round(clamp(box ? ((box[2] - box[0]) / floorW) * 100 : e.w, 1, 100, 10));
+    const h = round(clamp(box ? ((box[3] - box[1]) / floorH) * 100 : e.h, 1, 100, 10));
+    const [shelves, bins] = DEFAULT_SIZE[type] ?? [4, 3];
+    const name = typeof e.name === "string" ? e.name.trim().slice(0, 40) : "";
+
     cleaned.push({
       type,
       w,
       h,
-      x: round(clamp(e.x, 0, 100 - w, 0)),
-      y: round(clamp(e.y, 0, 100 - h, 0)),
-      shelves: Math.round(clamp(e.shelves, 1, 20, type === "cold" ? 1 : 4)),
-      bins: Math.round(clamp(e.bins, 1, 20, type === "cold" ? 1 : 3)),
+      x: round(clamp(x, 0, 100 - w, 0)),
+      y: round(clamp(y, 0, 100 - h, 0)),
+      shelves: Math.round(clamp(e.shelves, 1, 20, shelves)),
+      bins: Math.round(clamp(e.bins, 1, 20, bins)),
+      ...(name ? { name } : {}),
     });
   }
 
-  cleaned.sort((a, b) => a.y - b.y || a.x - b.x);
+  const row = (e: { y: number }) => Math.round(e.y / 5);
+  cleaned.sort((a, b) => row(a) - row(b) || a.x - b.x);
 
   const elements: LayoutElement[] = [];
   cleaned.forEach((e, i) => {
     elements.push({ ...e, id: `el-${i + 1}`, label: nextLabel(e.type, elements) });
   });
 
-  return { aspect: clamp(input.aspect, 0.4, 3, 1.5), elements };
+  const planAspect = isPlan && imageAspect ? (floorW / floorH) * imageAspect : input.aspect;
+  return { aspect: round(clamp(planAspect, 0.4, 3, 1.5) * 10) / 10, elements };
 }
 
 export function countLayoutBins(layout: WarehouseLayout): number {

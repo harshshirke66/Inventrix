@@ -18,29 +18,44 @@ logger = logging.getLogger(__name__)
 
 LAYOUT_PROMPT = """
 You are given either a floor plan / blueprint of one warehouse, or photos of its interior.
-Produce a top-down 2D layout of that warehouse.
+Reproduce it as a top-down layout, as faithful to the input as possible.
 
 Return ONLY JSON:
 {
-  "aspect": <floor width divided by floor depth, as a number>,
+  "view": "plan" | "photo",
+  "floor": [x1, y1, x2, y2],
+  "aspect": <floor width divided by floor depth>,
   "elements": [
-    {"type": "rack" | "cold" | "hazmat" | "high_value" | "dock" | "office" | "entrance",
-     "x": <left edge, 0-100>, "y": <top edge, 0-100>,
-     "w": <width, 0-100>, "h": <depth, 0-100>,
-     "shelves": <number of shelf levels>, "bins": <bins per shelf>}
+    {"type": "<type>", "box": [x1, y1, x2, y2], "name": "<short name>",
+     "shelves": <shelf levels>, "bins": <positions per shelf>}
   ],
   "notes": "<one or two sentences on what was estimated or unclear>"
 }
 
+Coordinates:
+- Every box is [left, top, right, bottom], each from 0 to 1000.
+- "plan" (a drawing or blueprint): coordinates are relative to the WHOLE IMAGE, 1000 being its full
+  width or height. Locate each item tightly where it is drawn. Do not rearrange, space evenly or
+  straighten anything. "floor" is the box of the building's outer walls.
+- "photo": coordinates are on your estimated top-down plan, "floor" is [0, 0, 1000, 1000] and
+  "aspect" is your estimate of the real floor.
+
+Types:
+- "rack": one shelving unit or one continuous rack row.
+- "pallet": one marked area or row of pallets or boxes standing on the floor (staging, inspection).
+  "bins" is the number of pallet positions in it and "shelves" is 1.
+- "cold": fridge, freezer or cold room. "hazmat": hazardous storage. "high_value": caged storage.
+- "conveyor": a conveyor belt. Use one box per straight section.
+- "lane": a painted traffic lane or walkway. Use one thin box per straight section.
+- "area": any other marked floor zone (work cell, clear area, caution area, crossing).
+  Put its meaning from the legend in "name".
+- "dock": a loading door. "office": one box per room. "entrance": a person door.
+
 Rules:
-- Coordinates are percentages of the floor: x and w of its width, y and h of its depth.
-- The floor is the area inside the outer walls. Measure "aspect" and all coordinates from that
-  outline, ignoring titles, legends, margins and vehicles outside the building.
-- One element per physical rack or fridge. Keep aisles as empty space between elements.
-- "rack" is ordinary shelving, "cold" is a fridge/freezer/cold room, "hazmat" is hazardous storage,
-  "high_value" is caged or locked storage.
+- Count carefully: one element for each separate item you can see, with no extras and none missing.
+- Never turn a conveyor, lane, vehicle, person, extinguisher or legend into a rack.
+- Ignore titles, legends, margins and vehicles outside the walls.
 - "shelves" and "bins" apply to storage types only. Estimate them if they are not visible.
-- Do not let elements overlap. Include only what the images support.
 """
 
 
