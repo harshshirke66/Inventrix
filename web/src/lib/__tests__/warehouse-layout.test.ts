@@ -89,6 +89,15 @@ describe("Warehouse floor layout", () => {
     assert.equal(buildLayoutBins(layout, 100, 40).filter((b) => b.type === "pallet").length, 6);
   });
 
+  it("sizes the floor correctly when boxes are scaled by the longer image side", () => {
+    // Real model output for a 1248x832 blueprint whose floor is about 2.1 : 1.
+    const layout = normalizeLayout(
+      { view: "plan", aspect: 2.1, floor: [75, 130, 925, 550], elements: [] },
+      1.5
+    );
+    assert.equal(layout.aspect, 2.02);
+  });
+
   it("paints far blocks first and keeps blocks on the floor when rotated", () => {
     const layout = normalizeLayout({
       aspect: 2,

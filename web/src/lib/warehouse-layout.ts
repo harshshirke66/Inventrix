@@ -86,6 +86,17 @@ function toBox(value: unknown): Box | null {
   return x2! > x1! && y2! > y1! ? [x1!, y1!, x2!, y2!] : null;
 }
 
+/**
+ * Vision models scale the 0-1000 grid either per side or by the longer side of the image.
+ * Use whichever reading agrees with the model's own estimate of the floor shape.
+ */
+function drawingAspect(boxRatio: number, imageAspect: number, estimate: number): number {
+  const perSide = boxRatio * imageAspect;
+  if (!Number.isFinite(estimate)) return perSide;
+  const off = (ratio: number) => Math.abs(Math.log(ratio / estimate));
+  return off(boxRatio) < off(perSide) ? boxRatio : perSide;
+}
+
 const DEFAULT_SIZE: Partial<Record<ElementType, [number, number]>> = {
   cold: [1, 1],
   pallet: [1, 4],
@@ -144,7 +155,10 @@ export function normalizeLayout(raw: unknown, imageAspect?: number): WarehouseLa
     elements.push({ ...e, id: `el-${i + 1}`, label: nextLabel(e.type, elements) });
   });
 
-  const planAspect = isPlan && imageAspect ? (floorW / floorH) * imageAspect : input.aspect;
+  const planAspect =
+    isPlan && imageAspect
+      ? drawingAspect(floorW / floorH, imageAspect, clamp(input.aspect, 0.4, 3, NaN))
+      : input.aspect;
   return { aspect: round(clamp(planAspect, 0.4, 3, 1.5) * 10) / 10, elements };
 }
 
