@@ -1,303 +1,294 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Truck, Plus, Link2, X } from "lucide-react";
-import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Plus, Send, ShoppingCart, Truck, X } from "lucide-react";
+import { apiFetch } from "@/lib/api-client";
+import { dispatchProgress } from "@/lib/order-progress";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader, EmptyState } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { EmptyState, Loading, PageHeader } from "@/components/ui/page-header";
+import { VendorOrderForm } from "@/components/vendor-order-form";
+import { VendorPrices } from "@/components/vendor-prices";
 
-interface SupplierItem {
+export interface Vendor {
   id: string;
   name: string;
   contactName: string | null;
   email: string | null;
   phone: string | null;
-  reliabilityScore: number;
-  leadTimeDays: number;
+  /** Set once they have been invited. */
+  userId: string | null;
   supplierProducts: Array<{
     id: string;
     unitPrice: string;
-    currency: string;
     moq: number;
-    product: { sku: string; name: string };
+    product: { id: string; sku: string; name: string };
   }>;
 }
 
-interface ProductOption {
+export interface ProductOption {
   id: string;
   sku: string;
   name: string;
+  unitOfMeasure: string;
 }
 
-export default function SuppliersPage() {
-  const queryClient = useQueryClient();
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [name, setName] = useState("");
-  const [contactName, setContactName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [leadTimeDays, setLeadTimeDays] = useState("7");
+interface Order {
+  id: string;
+  poNumber: string;
+  status: string;
+  createdAt: string;
+  expectedAt: string | null;
+  vendorNote: string | null;
+  vendorUpdatedAt: string | null;
+  supplier: { name: string };
+  items: Array<{
+    id: string;
+    quantity: number;
+    dispatchedQty: number;
+    product: { name: string; unitOfMeasure: string };
+  }>;
+}
 
-  const [linkSupplierId, setLinkSupplierId] = useState("");
-  const [linkProductId, setLinkProductId] = useState("");
-  const [unitPrice, setUnitPrice] = useState("10.00");
-  const [moq, setMoq] = useState("10");
-  const [error, setError] = useState<string | null>(null);
+const emptyVendor = { name: "", contactName: "", email: "", phone: "" };
 
-  const { data, isLoading } = useQuery({
+export default function VendorsPage() {
+  const [tab, setTab] = useState<"vendors" | "orders">("vendors");
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState(emptyVendor);
+  const [ordering, setOrdering] = useState("");
+  const [message, setMessage] = useState("");
+
+  const vendors = useQuery({
     queryKey: ["suppliers"],
-    queryFn: () => apiFetch<{ suppliers: SupplierItem[] }>("/api/suppliers"),
+    queryFn: () => apiFetch<{ suppliers: Vendor[] }>("/api/suppliers"),
   });
-
-  const { data: productsData } = useQuery({
-    queryKey: ["products-options"],
+  const products = useQuery({
+    queryKey: ["products", "for-orders"],
     queryFn: () => apiFetch<{ products: ProductOption[] }>("/api/products?pageSize=100"),
   });
-
-  const createSupplier = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/suppliers", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          contactName,
-          email,
-          phone,
-          leadTimeDays: Number(leadTimeDays),
-        }),
-      }),
-    onSuccess: () => {
-      setName("");
-      setContactName("");
-      setEmail("");
-      setPhone("");
-      setError(null);
-      setShowAddForm(false);
-      void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
-    },
-    onError: (err) => setError(err instanceof ApiClientError ? err.message : "Failed"),
+  const orders = useQuery({
+    queryKey: ["vendor-orders"],
+    queryFn: () => apiFetch<{ orders: Order[] }>("/api/vendor-orders"),
+    // Vendors update these while the page is open.
+    refetchInterval: 30_000,
+    // Not every role that sees vendors may see what was ordered.
+    retry: false,
   });
 
-  const linkProduct = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/suppliers", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "link_product",
-          supplierId: linkSupplierId,
-          productId: linkProductId,
-          unitPrice: Number(unitPrice),
-          moq: Number(moq),
-        }),
-      }),
+  const add = useMutation({
+    mutationFn: () => apiFetch("/api/suppliers", { method: "POST", body: JSON.stringify(form) }),
     onSuccess: () => {
-      setError(null);
-      void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      setMessage(`${form.name} added. Now send them an invite.`);
+      setForm(emptyVendor);
+      setAdding(false);
     },
-    onError: (err) => setError(err instanceof ApiClientError ? err.message : "Failed to link SKU"),
   });
+  const invite = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<{ email: string; temporaryPassword: string; emailed: boolean }>(
+        `/api/suppliers/${id}/invite`,
+        { method: "POST" }
+      ),
+    onSuccess: (r) =>
+      setMessage(
+        r.emailed
+          ? `Invite emailed to ${r.email}.`
+          : `Email not sent. Give ${r.email} this temporary password: ${r.temporaryPassword}`
+      ),
+  });
+
+  const list = vendors.data?.suppliers ?? [];
+  const openOrders = orders.data?.orders.filter((o) => o.status !== "RECEIVED").length ?? 0;
+  const field = (key: keyof typeof emptyVendor, label: string, type = "text") => (
+    <label className="text-xs text-slate-600">
+      {label}
+      <Input
+        type={type}
+        required={key === "name" || key === "email"}
+        value={form[key]}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+      />
+    </label>
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
-        title="Suppliers & Vendor Catalog"
-        description="Manage vendor profiles, lead times, and product-supplier pricing associations."
+        title="Vendors"
+        description="1. Add a vendor  →  2. Send invite  →  3. Order. The vendor updates the dispatch and you see it under Orders."
         actions={
-          <Button size="sm" onClick={() => setShowAddForm((v) => !v)}>
-            {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {showAddForm ? "Close Form" : "New Supplier"}
+          <Button size="sm" onClick={() => setAdding((v) => !v)}>
+            {adding ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {adding ? "Close" : "Add vendor"}
           </Button>
         }
       />
 
-      {showAddForm && (
+      {message && (
+        <p className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+          {message}
+        </p>
+      )}
+
+      {adding && (
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Truck className="h-4 w-4 text-primary" />
-              Add Supplier
-            </CardTitle>
-            <CardDescription>
-              Suppliers registered here are eligible for procurement workflows.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+          <CardContent className="pt-4">
             <form
-              className="grid gap-3 sm:grid-cols-5"
+              className="grid gap-3 sm:grid-cols-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                createSupplier.mutate();
+                add.mutate();
               }}
             >
-              <Input
-                placeholder="Supplier company name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-              <Input
-                placeholder="Contact person"
-                value={contactName}
-                onChange={(e) => setContactName(e.target.value)}
-              />
-              <Input
-                type="email"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <Input
-                placeholder="Phone (+1...)"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder="Lead days"
-                  value={leadTimeDays}
-                  onChange={(e) => setLeadTimeDays(e.target.value)}
-                  className="w-24"
-                />
-                <Button type="submit" disabled={createSupplier.isPending} className="flex-1">
-                  Save
-                </Button>
-              </div>
+              {field("name", "Company name")}
+              {field("contactName", "Contact person")}
+              {field("email", "Email (the vendor signs in with it)", "email")}
+              {field("phone", "Phone")}
+              <Button type="submit" disabled={add.isPending} className="sm:col-span-2">
+                {add.isPending ? "Saving..." : "Save vendor"}
+              </Button>
             </form>
-            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
           </CardContent>
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Link2 className="h-4 w-4 text-primary" />
-            Link Product to Supplier
-          </CardTitle>
-          <CardDescription>Associate SKUs with unit pricing and minimum order quantities.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            className="grid gap-3 sm:grid-cols-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              linkProduct.mutate();
-            }}
+      <div className="flex gap-2">
+        {(["vendors", "orders"] as const).map((t) => (
+          <Button
+            key={t}
+            size="sm"
+            variant={tab === t ? "primary" : "outline"}
+            aria-pressed={tab === t}
+            onClick={() => setTab(t)}
           >
-            <select
-              className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-              value={linkSupplierId}
-              onChange={(e) => setLinkSupplierId(e.target.value)}
-              required
-            >
-              <option value="">Select Supplier...</option>
-              {data?.suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-              value={linkProductId}
-              onChange={(e) => setLinkProductId(e.target.value)}
-              required
-            >
-              <option value="">Select Product...</option>
-              {productsData?.products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.sku} — {p.name}
-                </option>
-              ))}
-            </select>
-            <Input
-              type="number"
-              step="0.01"
-              min="0.01"
-              placeholder="Unit Price (USD)"
-              value={unitPrice}
-              onChange={(e) => setUnitPrice(e.target.value)}
-              required
-            />
-            <Input
-              type="number"
-              min={1}
-              placeholder="MOQ"
-              value={moq}
-              onChange={(e) => setMoq(e.target.value)}
-              required
-            />
-            <Button type="submit" variant="secondary" disabled={linkProduct.isPending}>
-              Link SKU
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+            {t === "vendors" ? `Vendors (${list.length})` : `Orders (${openOrders} open)`}
+          </Button>
+        ))}
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Registered Suppliers</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <p className="py-6 text-center text-xs text-slate-500">Loading suppliers...</p>
-          ) : !data?.suppliers.length ? (
-            <EmptyState
-              icon={Truck}
-              title="No suppliers registered"
-              description="Click New Supplier above to add your first vendor profile."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b text-xs text-slate-500">
-                  <tr>
-                    <th className="py-2 pr-4 font-medium">Supplier</th>
-                    <th className="py-2 pr-4 font-medium">Contact</th>
-                    <th className="py-2 pr-4 font-medium">Phone / Email</th>
-                    <th className="py-2 pr-4 font-medium">Lead Time</th>
-                    <th className="py-2 font-medium">Linked Products</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {data.suppliers.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 pr-4 font-medium text-slate-900">{s.name}</td>
-                      <td className="py-2.5 pr-4 text-slate-600">{s.contactName ?? "—"}</td>
-                      <td className="py-2.5 pr-4 text-xs text-slate-600">
-                        {[s.phone, s.email].filter(Boolean).join(" • ") || "—"}
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        <Badge variant="outline">{s.leadTimeDays} days</Badge>
-                      </td>
-                      <td className="py-2.5 text-xs text-slate-600">
-                        {s.supplierProducts.length === 0 ? (
-                          "—"
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {s.supplierProducts.map((sp) => (
-                              <Badge key={sp.id} variant="secondary" className="text-[10px]">
-                                {sp.product.sku} (${sp.unitPrice}, MOQ {sp.moq})
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {tab === "vendors" &&
+        (vendors.isLoading ? (
+          <Loading />
+        ) : !list.length ? (
+          <EmptyState
+            icon={Truck}
+            title="No vendors yet"
+            description="Press Add vendor to add your first one."
+          />
+        ) : (
+          list.map((v) => (
+            <Card key={v.id}>
+              <CardContent className="space-y-3 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="flex items-center gap-2 font-semibold text-slate-900">
+                      {v.name}
+                      <Badge variant={v.userId ? "success" : "warning"}>
+                        {v.userId ? "Invited" : "Not invited"}
+                      </Badge>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {[v.contactName, v.email, v.phone].filter(Boolean).join(" · ") ||
+                        "No contact details"}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!v.email || invite.isPending}
+                      onClick={() => invite.mutate(v.id)}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {v.userId ? "Resend password" : "Send invite"}
+                    </Button>
+                    <Button size="sm" onClick={() => setOrdering(ordering === v.id ? "" : v.id)}>
+                      <ShoppingCart className="h-3.5 w-3.5" />
+                      {ordering === v.id ? "Cancel order" : "New order"}
+                    </Button>
+                  </div>
+                </div>
+                {!v.email && (
+                  <p className="text-xs text-amber-700">No email, so they cannot be invited.</p>
+                )}
+                {ordering === v.id && (
+                  <VendorOrderForm
+                    vendor={v}
+                    products={products.data?.products ?? []}
+                    onPlaced={(text) => {
+                      setMessage(text);
+                      setOrdering("");
+                      setTab("orders");
+                    }}
+                  />
+                )}
+                <VendorPrices vendor={v} products={products.data?.products ?? []} />
+              </CardContent>
+            </Card>
+          ))
+        ))}
+
+      {tab === "orders" &&
+        (orders.isLoading ? (
+          <Loading />
+        ) : orders.error ? (
+          <p className="text-sm text-red-700">{orders.error.message}</p>
+        ) : !orders.data?.orders.length ? (
+          <EmptyState
+            icon={ShoppingCart}
+            title="No orders yet"
+            description="Open the Vendors tab and press New order."
+          />
+        ) : (
+          <>
+            {orders.data.orders.map((o) => (
+              <OrderRow key={o.id} order={o} />
+            ))}
+            <p className="text-xs text-slate-500">
+              When goods arrive, receive them into a bin on the AI Procurement page.
+            </p>
+          </>
+        ))}
     </div>
+  );
+}
+
+function OrderRow({ order }: { order: Order }) {
+  const progress = dispatchProgress(order.items);
+  const received = order.status === "RECEIVED";
+  return (
+    <Card>
+      <CardContent className="space-y-2 pt-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p>
+            <b className="text-slate-900">{order.supplier.name}</b>{" "}
+            <span className="font-mono text-xs text-slate-500">{order.poNumber}</span>
+          </p>
+          <Badge
+            variant={received || progress.dispatched === progress.ordered ? "success" : "warning"}
+          >
+            {received ? "Received" : progress.label}
+          </Badge>
+        </div>
+        {order.items.map((i) => (
+          <p key={i.id} className="text-xs text-slate-600">
+            {i.product.name}: <b>{i.dispatchedQty}</b> of {i.quantity} {i.product.unitOfMeasure}{" "}
+            dispatched
+          </p>
+        ))}
+        <p className="text-xs text-slate-500">
+          {order.expectedAt
+            ? `Expected ${new Date(order.expectedAt).toLocaleDateString()}`
+            : "No arrival date yet"}
+          {order.vendorNote && ` · ${order.vendorNote}`}
+          {order.vendorUpdatedAt &&
+            ` · updated ${new Date(order.vendorUpdatedAt).toLocaleString()}`}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
