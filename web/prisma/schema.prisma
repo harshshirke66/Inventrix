@@ -174,24 +174,37 @@ model StorageLocation {
   warehouseId      String                 @map("warehouse_id")
   zoneId           String?                @map("zone_id")
   code             String
+  barcode          String?
   rack             String
   shelf            String
   bin              String
+  row              Int?
+  col              Int?
+  assignedProductId String?               @map("assigned_product_id")
   capacity         Int                    @default(100)
   pickingFrequency Int                    @default(0) @map("picking_frequency")
+  lastAuditedAt    DateTime?              @map("last_audited_at")
+  unverifiedCount  Int                    @default(0) @map("unverified_count")
   isActive         Boolean                @default(true) @map("is_active")
   createdAt        DateTime               @default(now()) @map("created_at")
   updatedAt        DateTime               @updatedAt @map("updated_at")
   warehouse        Warehouse              @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
   zone             WarehouseZone?         @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  assignedProduct  Product?               @relation("AssignedProduct", fields: [assignedProductId], references: [id], onDelete: SetNull)
   inventory        Inventory[]
   fromTransactions InventoryTransaction[] @relation("FromLocation")
   toTransactions   InventoryTransaction[] @relation("ToLocation")
   reservations     StockReservation[]
   pickingTasks     PickingTask[]
-  boxes StockBox[]
+  boxes            StockBox[]
+  missingExpected  MissingCase[]          @relation("ExpectedLocation")
+  missingFound     MissingCase[]          @relation("FoundLocation")
+  strayReports     StrayReport[]          @relation("StrayFoundLocation")
+  attemptsScanned  MisplacementAttempt[]  @relation("AttemptScannedLocation")
+  attemptsExpected MisplacementAttempt[]  @relation("AttemptExpectedLocation")
 
   @@unique([warehouseId, code])
+  @@unique([warehouseId, barcode])
   @@index([warehouseId])
   @@index([zoneId])
   @@map("storage_locations")
@@ -225,6 +238,8 @@ model Product {
   sku                   String
   barcode               String?
   name                  String
+  brand                 String?
+  size                  String?
   description           String?
   categoryId            String?                @map("category_id")
   unitOfMeasure         String                 @default("UNIT") @map("unit_of_measure")
@@ -249,7 +264,13 @@ model Product {
   supplierCalls         SupplierCall[]
   quotations            SupplierQuotation[]
   purchaseOrderItems    PurchaseOrderItem[]
-  boxes StockBox[]
+  boxes                 StockBox[]
+  assignedLocations     StorageLocation[]      @relation("AssignedProduct")
+  missingCases          MissingCase[]
+  strayReports          StrayReport[]
+  confusionEdgesA       ConfusionEdge[]        @relation("ConfusionA")
+  confusionEdgesB       ConfusionEdge[]        @relation("ConfusionB")
+  misplacementAttempts  MisplacementAttempt[]
 
   @@unique([orgId, sku])
   @@unique([orgId, barcode])
@@ -316,6 +337,7 @@ model Inventory {
   locationId       String   @map("location_id")
   quantity         Int      @default(0)
   reservedQuantity Int      @default(0) @map("reserved_quantity")
+  lastVerifiedAt   DateTime? @map("last_verified_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   product  Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -576,4 +598,102 @@ model PurchaseOrderItem {
   product       Product       @relation(fields: [productId], references: [id])
 
   @@map("purchase_order_items")
+}
+
+// ── Misplaced Inventory Module (3-Layer Detection & Resolution) ──────────────
+
+enum MissingCaseStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  DISMISSED
+}
+
+enum StrayReportStatus {
+  OPEN
+  MATCHED
+  RESOLVED
+}
+
+model MissingCase {
+  id                 String            @id @default(cuid())
+  orgId              String            @default("") @map("org_id")
+  warehouseId        String            @map("warehouse_id")
+  productId          String            @map("product_id")
+  expectedLocationId String            @map("expected_location_id")
+  foundLocationId    String?           @map("found_location_id")
+  reportedById       String?           @map("reported_by_id")
+  resolvedById       String?           @map("resolved_by_id")
+  status             MissingCaseStatus @default(OPEN)
+  checkedLocationIds String[]          @default([]) @map("checked_location_ids")
+  notes              String?
+  reportedAt         DateTime          @default(now()) @map("reported_at")
+  resolvedAt         DateTime?         @map("resolved_at")
+
+  product          Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  expectedLocation StorageLocation  @relation("ExpectedLocation", fields: [expectedLocationId], references: [id], onDelete: Cascade)
+  foundLocation    StorageLocation? @relation("FoundLocation", fields: [foundLocationId], references: [id], onDelete: SetNull)
+  strayReports     StrayReport[]
+
+  @@index([orgId, status])
+  @@index([warehouseId, status])
+  @@map("missing_cases")
+}
+
+model StrayReport {
+  id              String            @id @default(cuid())
+  orgId           String            @default("") @map("org_id")
+  warehouseId     String            @map("warehouse_id")
+  productId       String            @map("product_id")
+  foundLocationId String            @map("found_location_id")
+  reportedById    String?           @map("reported_by_id")
+  status          StrayReportStatus @default(OPEN)
+  matchedCaseId   String?           @map("matched_case_id")
+  notes           String?
+  createdAt       DateTime          @default(now()) @map("created_at")
+  resolvedAt      DateTime?         @map("resolved_at")
+
+  product       Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  foundLocation StorageLocation @relation("StrayFoundLocation", fields: [foundLocationId], references: [id], onDelete: Cascade)
+  matchedCase   MissingCase?    @relation(fields: [matchedCaseId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, status])
+  @@index([warehouseId, status])
+  @@map("stray_reports")
+}
+
+model ConfusionEdge {
+  id         String   @id @default(cuid())
+  orgId      String   @default("") @map("org_id")
+  productAId String   @map("product_a_id")
+  productBId String   @map("product_b_id")
+  weight     Float    @default(1.0)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  productA Product @relation("ConfusionA", fields: [productAId], references: [id], onDelete: Cascade)
+  productB Product @relation("ConfusionB", fields: [productBId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, productAId, productBId])
+  @@index([orgId, productAId])
+  @@index([orgId, productBId])
+  @@map("confusion_edges")
+}
+
+model MisplacementAttempt {
+  id                 String   @id @default(cuid())
+  orgId              String   @default("") @map("org_id")
+  warehouseId        String   @map("warehouse_id")
+  productId          String   @map("product_id")
+  scannedLocationId  String   @map("scanned_location_id")
+  expectedLocationId String?  @map("expected_location_id")
+  workerId           String?  @map("worker_id")
+  reason             String
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  product          Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  scannedLocation  StorageLocation  @relation("AttemptScannedLocation", fields: [scannedLocationId], references: [id], onDelete: Cascade)
+  expectedLocation StorageLocation? @relation("AttemptExpectedLocation", fields: [expectedLocationId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt])
+  @@map("misplacement_attempts")
 }

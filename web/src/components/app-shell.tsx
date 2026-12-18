@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Menu,
   X,
+  Radar,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasPermission, ROLE_LABELS, type Permission, type UserRole } from "@/lib/rbac";
@@ -58,6 +59,13 @@ const NAV_ITEMS: NavItem[] = [
     label: "Inventory",
     href: "/inventory",
     icon: ArrowLeftRight,
+    permission: "inventory:read",
+    section: "Warehouse",
+  },
+  {
+    label: "AI Detective",
+    href: "/misplaced",
+    icon: Radar,
     permission: "inventory:read",
     section: "Warehouse",
   },
