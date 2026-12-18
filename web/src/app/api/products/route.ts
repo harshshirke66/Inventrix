@@ -1,9 +1,19 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
+import { applyStockOperation, InventoryError } from "@/lib/inventory-service";
+import { generateBarcode, generateSku } from "@/lib/product-codes";
 
 const createProductSchema = z.object({
-  sku: z.string().trim().min(2).max(60).toUpperCase(),
+  sku: z.string().trim().min(2).max(60).toUpperCase().optional(),
+  weightKg: z.number().positive().max(100000).optional(),
+  // A small JPEG, PNG or WebP as a data URL; the form shrinks photos before sending.
+  photo: z
+    .string()
+    .max(1_000_000)
+    .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/)
+    .optional(),
+  stock: z.object({ locationId: z.string().min(1), quantity: z.number().int().min(1) }).optional(),
   barcode: z.string().trim().min(3).max(80).optional().or(z.literal("")),
   name: z.string().trim().min(2).max(160),
   description: z.string().trim().max(1000).optional(),
@@ -115,22 +125,22 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = createProductSchema.parse(body);
 
-    const barcode = parsed.barcode ? parsed.barcode : null;
+    // Both codes are optional for the person adding the product, never for the record.
+    const sku = parsed.sku ?? generateSku();
+    const barcode = parsed.barcode || generateBarcode();
 
     const existingSku = await prisma.product.findFirst({
-      where: { orgId: session.orgId, sku: parsed.sku },
+      where: { orgId: session.orgId, sku },
     });
     if (existingSku) {
-      return apiError(`SKU ${parsed.sku} already exists`, 409);
+      return apiError(`SKU ${sku} already exists`, 409);
     }
 
-    if (barcode) {
-      const existingBarcode = await prisma.product.findFirst({
-        where: { orgId: session.orgId, barcode },
-      });
-      if (existingBarcode) {
-        return apiError(`Barcode ${barcode} is already assigned to another product`, 409);
-      }
+    const existingBarcode = await prisma.product.findFirst({
+      where: { orgId: session.orgId, barcode },
+    });
+    if (existingBarcode) {
+      return apiError(`Barcode ${barcode} is already assigned to another product`, 409);
     }
 
     if (parsed.categoryId) {
@@ -142,20 +152,50 @@ export async function POST(request: Request) {
       }
     }
 
-    const product = await prisma.product.create({
-      data: {
-        orgId: session.orgId,
-        sku: parsed.sku,
-        barcode,
-        name: parsed.name,
-        description: parsed.description || null,
-        categoryId: parsed.categoryId || null,
-        unitOfMeasure: parsed.unitOfMeasure,
-        imageUrl: parsed.imageUrl || null,
-        minStockLevel: parsed.minStockLevel,
-        reorderQuantity: parsed.reorderQuantity,
-      },
-      include: { category: { select: { id: true, name: true } } },
+    // One transaction, so a bad bin never leaves a half-added product behind.
+    const product = await prisma.$transaction(async (tx) => {
+      const created = await tx.product.create({
+        data: {
+          orgId: session.orgId,
+          sku,
+          barcode,
+          name: parsed.name,
+          description: parsed.description || null,
+          weightKg: parsed.weightKg ?? null,
+          categoryId: parsed.categoryId || null,
+          unitOfMeasure: parsed.unitOfMeasure,
+          imageUrl: parsed.imageUrl || null,
+          minStockLevel: parsed.minStockLevel,
+          reorderQuantity: parsed.reorderQuantity,
+        },
+      });
+      if (parsed.photo) {
+        const [header, base64] = parsed.photo.split(",") as [string, string];
+        await tx.productPhoto.create({
+          data: {
+            productId: created.id,
+            mime: header.slice("data:".length, header.indexOf(";")),
+            data: Buffer.from(base64, "base64"),
+          },
+        });
+      }
+      if (parsed.stock) {
+        await applyStockOperation(tx, {
+          operationId: `opening-${created.id}`,
+          productId: created.id,
+          type: "INWARD",
+          quantity: parsed.stock.quantity,
+          locationId: parsed.stock.locationId,
+          reason: "Opening stock",
+          performedById: session.sub,
+          orgId: session.orgId,
+        });
+      }
+      return tx.product.update({
+        where: { id: created.id },
+        data: parsed.photo ? { imageUrl: `/api/products/${created.id}/photo` } : {},
+        include: { category: { select: { id: true, name: true } } },
+      });
     });
 
     await prisma.auditLog.create({
@@ -170,6 +210,9 @@ export async function POST(request: Request) {
 
     return apiSuccess({ product }, 201);
   } catch (error) {
+    if (error instanceof InventoryError) {
+      return apiError(error.message, error.statusCode);
+    }
     return handleApiError(error);
   }
 }

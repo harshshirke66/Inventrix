@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Warehouse as WarehouseIcon, Grid, Plus, Layers, X } from "lucide-react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
@@ -12,7 +12,7 @@ import { PageHeader, EmptyState } from "@/components/ui/page-header";
 import { FloorPlanLegend } from "@/components/floor-plan";
 import { FloorView } from "@/components/floor-view";
 import { WarehouseForm } from "@/components/warehouse-form";
-import type { WarehouseLayout } from "@/lib/warehouse-layout";
+import { layoutFromRacks, type WarehouseLayout } from "@/lib/warehouse-layout";
 
 interface WarehouseSummary {
   id: string;
@@ -37,6 +37,7 @@ interface LocationDetail {
   occupied: number;
   occupancyPct: number;
   zone: { id: string; code: string; name: string; handlingType: string } | null;
+  inventory: Array<{ quantity: number; product: { id: string; sku: string; name: string } }>;
 }
 
 export default function WarehousesPage() {
@@ -53,6 +54,7 @@ export default function WarehousesPage() {
   const [bin, setBin] = useState("B1");
   const [capacity, setCapacity] = useState("100");
   const [error, setError] = useState<string | null>(null);
+  const [find, setFind] = useState("");
 
   const { data: warehousesData } = useQuery({
     queryKey: ["warehouses"],
@@ -71,7 +73,11 @@ export default function WarehousesPage() {
       ),
   });
 
-  const layout = detailData?.warehouse.layout;
+  // Memoised so the 3D view is not rebuilt on every keystroke of the search box.
+  const layout = useMemo(
+    () => detailData && (detailData.warehouse.layout ?? layoutFromRacks(detailData.locations)),
+    [detailData]
+  );
   const rackTotals: Record<string, { occupied: number; capacity: number }> = {};
   for (const loc of detailData?.locations ?? []) {
     const total = (rackTotals[loc.rack] ??= { occupied: 0, capacity: 0 });
@@ -84,6 +90,30 @@ export default function WarehousesPage() {
       t.capacity > 0 ? Math.min(100, Math.round((t.occupied / t.capacity) * 100)) : 0,
     ])
   );
+
+  // Arriving from the product list: open that warehouse and search for the product.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setSelectedWarehouseId(params.get("warehouse") ?? "");
+    setFind(params.get("find") ?? "");
+  }, []);
+
+  const [elementId, setElementId] = useState<string | null>(null);
+  const rackLabel = layout?.elements.find((e) => e.id === elementId)?.label;
+  const query = find.trim().toLowerCase();
+  // With a search, the bins holding matches; otherwise whatever the clicked rack holds.
+  const stored = (detailData?.locations ?? []).flatMap((loc) =>
+    loc.inventory
+      .filter(
+        (i) =>
+          i.quantity > 0 &&
+          (query
+            ? i.product.name.toLowerCase().includes(query) || i.product.sku.toLowerCase().includes(query)
+            : loc.rack === rackLabel)
+      )
+      .map((i) => ({ rack: loc.rack, code: loc.code, quantity: i.quantity, product: i.product }))
+  );
+  const highlight = query ? [...new Set(stored.map((s) => s.rack))] : [];
 
   const createZone = useMutation({
     mutationFn: () =>
@@ -202,11 +232,50 @@ export default function WarehousesPage() {
               <Grid className="h-4 w-4 text-primary" />
               Floor Map ({activeWarehouse?.code})
             </CardTitle>
-            <CardDescription>Rack positions with current fill level</CardDescription>
+            <CardDescription>Find a product, or click a rack to see what it holds</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <FloorView layout={layout} occupancy={rackOccupancy} />
+            <Input
+              type="search"
+              placeholder="Find a product on the map (name or SKU)..."
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              aria-label="Find a product on the map"
+            />
+            <FloorView
+              layout={layout}
+              occupancy={rackOccupancy}
+              highlight={highlight}
+              selectedId={elementId}
+              onSelect={setElementId}
+            />
             <FloorPlanLegend layout={layout} />
+            {(query || rackLabel) && (
+              <div className="rounded-md border p-3 text-xs">
+                <p className="mb-1 font-semibold text-slate-900">
+                  {query ? `Results for "${find.trim()}"` : `In ${rackLabel}`}
+                </p>
+                {!stored.length ? (
+                  <p className="text-slate-500">
+                    {query ? "Not stocked in this warehouse." : "Nothing is stored here."}
+                  </p>
+                ) : (
+                  <ul className="max-h-48 divide-y overflow-y-auto">
+                    {stored.map((s) => (
+                      <li key={s.code + s.product.id} className="flex justify-between gap-3 py-1">
+                        <span>
+                          <span className="font-mono text-slate-500">{s.product.sku}</span>{" "}
+                          {s.product.name}
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                          {s.code} • {s.quantity}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

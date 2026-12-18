@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { PackagePlus, Search, Archive, Tag, Barcode, Package, Plus, X } from "lucide-react";
+import { PackagePlus, Search, Archive, Tag, Barcode, Package, Plus, X, MapPin, Printer } from "lucide-react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { BarcodeLabel, type LabelProduct } from "@/components/barcode-label";
+import { ProductForm } from "@/components/product-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +23,9 @@ interface ProductItem {
   sku: string;
   barcode: string | null;
   name: string;
+  imageUrl: string | null;
+  weightKg: number | null;
+  inventory: Array<{ quantity: number; location: { code: string; warehouse: { id: string } } }>;
   unitOfMeasure: string;
   minStockLevel: number;
   reorderQuantity: number;
@@ -41,15 +47,8 @@ export default function ProductsPage() {
   const [barcodeResult, setBarcodeResult] = useState<ProductItem | null>(null);
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
 
-  const [sku, setSku] = useState("");
-  const [barcode, setBarcode] = useState("");
-  const [name, setName] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [uom, setUom] = useState("UNIT");
-  const [minStock, setMinStock] = useState("10");
-  const [reorderQty, setReorderQty] = useState("50");
+  const [label, setLabel] = useState<LabelProduct | null>(null);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const [error, setError] = useState<string | null>(null);
 
   const { data: categoriesData } = useQuery({
     queryKey: ["categories"],
@@ -78,34 +77,6 @@ export default function ProductsPage() {
     onSuccess: () => {
       setNewCategoryName("");
       void queryClient.invalidateQueries({ queryKey: ["categories"] });
-    },
-  });
-
-  const createProduct = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/products", {
-        method: "POST",
-        body: JSON.stringify({
-          sku,
-          barcode,
-          name,
-          categoryId,
-          unitOfMeasure: uom,
-          minStockLevel: Number(minStock),
-          reorderQuantity: Number(reorderQty),
-        }),
-      }),
-    onSuccess: () => {
-      setSku("");
-      setBarcode("");
-      setName("");
-      setError(null);
-      setShowCreateForm(false);
-      void queryClient.invalidateQueries({ queryKey: ["products"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard-metrics"] });
-    },
-    onError: (err) => {
-      setError(err instanceof ApiClientError ? err.message : "Failed to create product");
     },
   });
 
@@ -153,73 +124,16 @@ export default function ProductsPage() {
                 <PackagePlus className="h-4 w-4 text-primary" />
                 Register Product
               </CardTitle>
-              <CardDescription>SKUs and barcodes are validated for uniqueness.</CardDescription>
+              <CardDescription>Only the name is required. A barcode is made for you.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form
-                className="grid gap-3 sm:grid-cols-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  createProduct.mutate();
+              <ProductForm
+                categories={categoriesData?.categories ?? []}
+                onCreated={(product) => {
+                  setShowCreateForm(false);
+                  setLabel(product);
                 }}
-              >
-                <Input
-                  placeholder="SKU (e.g. SKU-1001)"
-                  value={sku}
-                  onChange={(e) => setSku(e.target.value)}
-                  required
-                />
-                <Input
-                  placeholder="Barcode (optional)"
-                  value={barcode}
-                  onChange={(e) => setBarcode(e.target.value)}
-                />
-                <Input
-                  placeholder="Product name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-                <select
-                  className="h-9 rounded-md border border-input bg-card px-3 text-sm"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                >
-                  <option value="">Uncategorized</option>
-                  {categoriesData?.categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <Input
-                  placeholder="Unit (UNIT, BOX, KG)"
-                  value={uom}
-                  onChange={(e) => setUom(e.target.value)}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    type="number"
-                    min={0}
-                    placeholder="Min stock"
-                    value={minStock}
-                    onChange={(e) => setMinStock(e.target.value)}
-                  />
-                  <Input
-                    type="number"
-                    min={1}
-                    placeholder="Reorder qty"
-                    value={reorderQty}
-                    onChange={(e) => setReorderQty(e.target.value)}
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <Button type="submit" disabled={createProduct.isPending}>
-                    {createProduct.isPending ? "Saving..." : "Create Product"}
-                  </Button>
-                </div>
-              </form>
-              {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+              />
             </CardContent>
           </Card>
 
@@ -364,7 +278,7 @@ export default function ProductsPage() {
                     <th className="py-2 pr-4 font-medium">Category</th>
                     <th className="py-2 pr-4 font-medium">Available / Min</th>
                     <th className="py-2 pr-4 font-medium">Status</th>
-                    <th className="py-2 font-medium">Archive</th>
+                    <th className="py-2 font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -373,7 +287,26 @@ export default function ProductsPage() {
                       <td className="py-2.5 pr-4 font-mono text-xs font-medium text-slate-900">
                         {p.sku}
                       </td>
-                      <td className="py-2.5 pr-4 font-medium text-slate-900">{p.name}</td>
+                      <td className="py-2.5 pr-4 font-medium text-slate-900">
+                        <div className="flex items-center gap-2">
+                          {p.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={p.imageUrl} alt="" className="h-9 w-9 rounded border object-cover" />
+                          ) : (
+                            <span className="flex h-9 w-9 items-center justify-center rounded border bg-slate-50">
+                              <Package className="h-4 w-4 text-slate-400" />
+                            </span>
+                          )}
+                          <span>
+                            {p.name}
+                            {p.weightKg ? (
+                              <span className="block text-xs font-normal text-slate-500">
+                                {p.weightKg} kg
+                              </span>
+                            ) : null}
+                          </span>
+                        </div>
+                      </td>
                       <td className="py-2.5 pr-4 font-mono text-xs text-slate-500">
                         {p.barcode ? (
                           <span className="inline-flex items-center gap-1">
@@ -397,7 +330,26 @@ export default function ProductsPage() {
                           <Badge variant="success">Healthy</Badge>
                         )}
                       </td>
-                      <td className="py-2.5">
+                      <td className="whitespace-nowrap py-2.5">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setLabel(p)}
+                          aria-label={`Print label for ${p.sku}`}
+                          title="Print barcode label"
+                        >
+                          <Printer className="h-3.5 w-3.5 text-slate-500" />
+                        </Button>
+                        {p.inventory.find((i) => i.quantity > 0) && (
+                          <Link
+                            href={`/warehouses?warehouse=${p.inventory.find((i) => i.quantity > 0)!.location.warehouse.id}&find=${encodeURIComponent(p.sku)}`}
+                            className="inline-flex h-8 items-center rounded-md px-3 hover:bg-accent"
+                            aria-label={`Show ${p.sku} on the map`}
+                            title="Show on map"
+                          >
+                            <MapPin className="h-3.5 w-3.5 text-slate-500" />
+                          </Link>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -433,6 +385,7 @@ export default function ProductsPage() {
           )}
         </CardContent>
       </Card>
+      {label && <BarcodeLabel product={label} onClose={() => setLabel(null)} />}
     </div>
   );
 }

@@ -48,9 +48,18 @@ interface FloorPlanProps {
   onMove?: (id: string, x: number, y: number) => void;
   /** Occupancy percentage per rack label, shown on storage elements. */
   occupancy?: Record<string, number>;
+  /** Labels of the racks to point out, such as those holding a searched product. */
+  highlight?: string[];
 }
 
-export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: FloorPlanProps) {
+export function FloorPlan({
+  layout,
+  selectedId,
+  onSelect,
+  onMove,
+  occupancy,
+  highlight,
+}: FloorPlanProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const height = WIDTH / layout.aspect;
@@ -129,6 +138,19 @@ export function FloorPlan({ layout, selectedId, onSelect, onMove, occupancy }: F
               stroke={style.stroke}
               strokeWidth={el.id === selectedId ? 6 : 2}
             />
+            {highlight?.includes(el.label) && (
+              <rect
+                x={x - 5}
+                y={y - 5}
+                width={w + 10}
+                height={h + 10}
+                rx={9}
+                fill="none"
+                stroke="#e11d48"
+                strokeWidth={7}
+                className="animate-pulse"
+              />
+            )}
             <text
               x={x + w / 2}
               y={textY}

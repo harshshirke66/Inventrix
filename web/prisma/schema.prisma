@@ -77,21 +77,21 @@ enum PurchaseOrderStatus {
 }
 
 model User {
-  id                    String                 @id @default(cuid())
-  orgId String @default("") @map("org_id")
-  email                 String                 @unique
-  name                  String
-  passwordHash          String                 @map("password_hash")
-  role                  UserRole               @default(WAREHOUSE_OPERATOR)
-  isActive              Boolean                @default(true) @map("is_active")
-  createdAt             DateTime               @default(now()) @map("created_at")
-  updatedAt             DateTime               @updatedAt @map("updated_at")
-  auditLogs             AuditLog[]
-  inventoryTransactions InventoryTransaction[]
-  ordersCreated         Order[]                @relation("OrderCreatedBy")
-  pickingTasksAssigned  PickingTask[]          @relation("PickingAssignedTo")
-  purchaseOrdersCreated PurchaseOrder[]        @relation("POCreatedBy")
-  purchaseOrdersApproved PurchaseOrder[]       @relation("POApprovedBy")
+  id                     String                 @id @default(cuid())
+  orgId                  String                 @default("") @map("org_id")
+  email                  String                 @unique
+  name                   String
+  passwordHash           String                 @map("password_hash")
+  role                   UserRole               @default(WAREHOUSE_OPERATOR)
+  isActive               Boolean                @default(true) @map("is_active")
+  createdAt              DateTime               @default(now()) @map("created_at")
+  updatedAt              DateTime               @updatedAt @map("updated_at")
+  auditLogs              AuditLog[]
+  inventoryTransactions  InventoryTransaction[]
+  ordersCreated          Order[]                @relation("OrderCreatedBy")
+  pickingTasksAssigned   PickingTask[]          @relation("PickingAssignedTo")
+  purchaseOrdersCreated  PurchaseOrder[]        @relation("POCreatedBy")
+  purchaseOrdersApproved PurchaseOrder[]        @relation("POApprovedBy")
 
   @@index([role])
   @@index([orgId])
@@ -118,9 +118,9 @@ model AuditLog {
 
 model Category {
   id          String    @id @default(cuid())
-  orgId String @default("") @map("org_id")
-  name        String   
-  slug        String   
+  orgId       String    @default("") @map("org_id")
+  name        String
+  slug        String
   description String?
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
@@ -133,8 +133,8 @@ model Category {
 
 model Warehouse {
   id                    String                 @id @default(cuid())
-  orgId String @default("") @map("org_id")
-  code                  String                
+  orgId                 String                 @default("") @map("org_id")
+  code                  String
   name                  String
   address               String?
   layout                Json?
@@ -193,18 +193,18 @@ model StorageLocation {
 }
 
 model Supplier {
-  id               String            @id @default(cuid())
-  orgId String @default("") @map("org_id")
+  id               String              @id @default(cuid())
+  orgId            String              @default("") @map("org_id")
   name             String
-  contactName      String?           @map("contact_name")
+  contactName      String?             @map("contact_name")
   email            String?
   phone            String?
   address          String?
-  reliabilityScore Float             @default(1.0) @map("reliability_score")
-  leadTimeDays     Int               @default(7) @map("lead_time_days")
-  isActive         Boolean           @default(true) @map("is_active")
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
+  reliabilityScore Float               @default(1.0) @map("reliability_score")
+  leadTimeDays     Int                 @default(7) @map("lead_time_days")
+  isActive         Boolean             @default(true) @map("is_active")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
   supplierProducts SupplierProduct[]
   supplierCalls    SupplierCall[]
   quotations       SupplierQuotation[]
@@ -216,14 +216,16 @@ model Supplier {
 
 model Product {
   id                    String                 @id @default(cuid())
-  orgId String @default("") @map("org_id")
-  sku                   String                
-  barcode               String?               
+  orgId                 String                 @default("") @map("org_id")
+  sku                   String
+  barcode               String?
   name                  String
   description           String?
   categoryId            String?                @map("category_id")
   unitOfMeasure         String                 @default("UNIT") @map("unit_of_measure")
   imageUrl              String?                @map("image_url")
+  weightKg              Float?                 @map("weight_kg")
+  photo                 ProductPhoto?
   minStockLevel         Int                    @default(10) @map("min_stock_level")
   reorderQuantity       Int                    @default(50) @map("reorder_quantity")
   isArchived            Boolean                @default(false) @map("is_archived")
@@ -241,12 +243,22 @@ model Product {
   quotations            SupplierQuotation[]
   purchaseOrderItems    PurchaseOrderItem[]
 
+  @@unique([orgId, sku])
+  @@unique([orgId, barcode])
   @@index([name])
   @@index([categoryId])
   @@index([isArchived])
-  @@unique([orgId, sku])
-  @@unique([orgId, barcode])
   @@map("products")
+}
+
+/// Kept apart from the product so that lists never carry image bytes.
+model ProductPhoto {
+  productId String  @id @map("product_id")
+  mime      String
+  data      Bytes
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_photos")
 }
 
 model SupplierProduct {
@@ -254,7 +266,7 @@ model SupplierProduct {
   supplierId   String   @map("supplier_id")
   productId    String   @map("product_id")
   supplierSku  String?  @map("supplier_sku")
-  unitPrice    Decimal  @db.Decimal(12, 2) @map("unit_price")
+  unitPrice    Decimal  @map("unit_price") @db.Decimal(12, 2)
   currency     String   @default("USD")
   moq          Int      @default(1)
   leadTimeDays Int      @default(7) @map("lead_time_days")
@@ -270,12 +282,12 @@ model SupplierProduct {
 }
 
 model Inventory {
-  id               String          @id @default(cuid())
-  productId        String          @map("product_id")
-  locationId       String          @map("location_id")
-  quantity         Int             @default(0)
-  reservedQuantity Int             @default(0) @map("reserved_quantity")
-  updatedAt        DateTime        @updatedAt @map("updated_at")
+  id               String   @id @default(cuid())
+  productId        String   @map("product_id")
+  locationId       String   @map("location_id")
+  quantity         Int      @default(0)
+  reservedQuantity Int      @default(0) @map("reserved_quantity")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   product  Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   location StorageLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -317,7 +329,7 @@ model InventoryTransaction {
 
 model Notification {
   id         String    @id @default(cuid())
-  orgId String @default("") @map("org_id")
+  orgId      String    @default("") @map("org_id")
   roleTarget UserRole? @map("role_target")
   type       String
   title      String
@@ -331,16 +343,16 @@ model Notification {
 }
 
 model Order {
-  id            String             @id @default(cuid())
-  orderNumber   String             @unique @map("order_number")
-  customerName  String             @map("customer_name")
-  customerEmail String?            @map("customer_email")
-  warehouseId   String             @map("warehouse_id")
-  status        OrderStatus        @default(PENDING)
+  id            String      @id @default(cuid())
+  orderNumber   String      @unique @map("order_number")
+  customerName  String      @map("customer_name")
+  customerEmail String?     @map("customer_email")
+  warehouseId   String      @map("warehouse_id")
+  status        OrderStatus @default(PENDING)
   notes         String?
-  createdById   String?            @map("created_by_id")
-  createdAt     DateTime           @default(now()) @map("created_at")
-  updatedAt     DateTime           @updatedAt @map("updated_at")
+  createdById   String?     @map("created_by_id")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
 
   warehouse    Warehouse          @relation(fields: [warehouseId], references: [id])
   createdBy    User?              @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -354,12 +366,12 @@ model Order {
 }
 
 model OrderItem {
-  id           String  @id @default(cuid())
-  orderId      String  @map("order_id")
-  productId    String  @map("product_id")
-  requestedQty Int     @map("requested_qty")
-  reservedQty  Int     @default(0) @map("reserved_qty")
-  pickedQty    Int     @default(0) @map("picked_qty")
+  id           String @id @default(cuid())
+  orderId      String @map("order_id")
+  productId    String @map("product_id")
+  requestedQty Int    @map("requested_qty")
+  reservedQty  Int    @default(0) @map("reserved_qty")
+  pickedQty    Int    @default(0) @map("picked_qty")
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id])
@@ -476,11 +488,11 @@ model SupplierQuotation {
   supplierId           String   @map("supplier_id")
   productId            String   @map("product_id")
   availableQty         Int      @map("available_qty")
-  unitPrice            Decimal  @db.Decimal(12, 2) @map("unit_price")
+  unitPrice            Decimal  @map("unit_price") @db.Decimal(12, 2)
   currency             String   @default("USD")
   moq                  Int      @default(1)
   deliveryDays         Int      @map("delivery_days")
-  additionalCharges    Decimal  @default(0) @db.Decimal(12, 2) @map("additional_charges")
+  additionalCharges    Decimal  @default(0) @map("additional_charges") @db.Decimal(12, 2)
   validityDays         Int      @default(7) @map("validity_days")
   callOutcome          String   @default("QUOTED") @map("call_outcome")
   isRecommended        Boolean  @default(false) @map("is_recommended")
@@ -502,7 +514,7 @@ model PurchaseOrder {
   supplierId      String              @map("supplier_id")
   quotationId     String?             @map("quotation_id")
   status          PurchaseOrderStatus @default(PENDING_APPROVAL)
-  totalAmount     Decimal             @db.Decimal(12, 2) @map("total_amount")
+  totalAmount     Decimal             @map("total_amount") @db.Decimal(12, 2)
   currency        String              @default("USD")
   notes           String?
   createdById     String?             @map("created_by_id")
@@ -528,8 +540,8 @@ model PurchaseOrderItem {
   purchaseOrderId String  @map("purchase_order_id")
   productId       String  @map("product_id")
   quantity        Int
-  unitPrice       Decimal @db.Decimal(12, 2) @map("unit_price")
-  totalPrice      Decimal @db.Decimal(12, 2) @map("total_price")
+  unitPrice       Decimal @map("unit_price") @db.Decimal(12, 2)
+  totalPrice      Decimal @map("total_price") @db.Decimal(12, 2)
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])

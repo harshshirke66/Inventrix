@@ -210,3 +210,39 @@ export function buildLayoutBins(
     ).flat();
   });
 }
+
+/**
+ * A plain map for warehouses set up by rack counts, with no drawing or photo: racks in rows,
+ * in walking order. Returns null when there are no racks to place.
+ */
+export function layoutFromRacks(
+  locations: Array<{ rack: string; shelf: string; bin: string }>
+): WarehouseLayout | null {
+  const racks = new Map<string, { shelves: Set<string>; bins: Set<string> }>();
+  for (const loc of locations) {
+    const rack = racks.get(loc.rack) ?? { shelves: new Set<string>(), bins: new Set<string>() };
+    rack.shelves.add(loc.shelf);
+    rack.bins.add(loc.bin);
+    racks.set(loc.rack, rack);
+  }
+  if (!racks.size) return null;
+
+  const names = [...racks.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const columns = Math.ceil(Math.sqrt(names.length * 2));
+  const rows = Math.ceil(names.length / columns);
+  const cell = { w: 90 / columns, h: 90 / rows };
+  return {
+    aspect: 1.5,
+    elements: names.map((label, i) => ({
+      id: `rack-${label}`,
+      type: "rack",
+      label,
+      x: round(5 + (i % columns) * cell.w + cell.w * 0.2),
+      y: round(5 + Math.floor(i / columns) * cell.h + cell.h * 0.15),
+      w: round(cell.w * 0.6),
+      h: round(cell.h * 0.7),
+      shelves: racks.get(label)!.shelves.size,
+      bins: racks.get(label)!.bins.size,
+    })),
+  };
+}

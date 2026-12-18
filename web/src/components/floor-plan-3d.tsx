@@ -18,6 +18,8 @@ interface FloorPlan3DProps {
   onMove?: (id: string, x: number, y: number) => void;
   /** Occupancy percentage per rack label. */
   occupancy?: Record<string, number>;
+  /** Labels of the racks to mark with a pin. */
+  highlight?: string[];
 }
 
 interface Stage {
@@ -263,6 +265,7 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
   }, []);
 
   const occupancyKey = JSON.stringify(occupancy ?? null);
+  const highlightKey = JSON.stringify(props.highlight ?? []);
   useEffect(() => {
     const current = stage.current;
     if (!current) return;
@@ -284,6 +287,33 @@ export default function FloorPlan3D(props: FloorPlan3DProps) {
     current.selection.visible = Boolean(group);
     if (group) meshBounds(group, current.selection.box);
   }, [activeId, layout, occupancyKey]);
+
+  // A red pin over every rack asked for.
+  useEffect(() => {
+    const current = stage.current;
+    if (!current?.built) return;
+    const wanted = new Set<string>(JSON.parse(highlightKey));
+    const geometry = new THREE.ConeGeometry(1.4, 3.6, 16);
+    const material = new THREE.MeshBasicMaterial({ color: "#e11d48" });
+    const marks = new THREE.Group();
+    for (const element of layout.elements) {
+      const group = wanted.has(element.label) ? current.built.elements.get(element.id) : undefined;
+      if (!group) continue;
+      const bounds = meshBounds(group, new THREE.Box3());
+      const pin = new THREE.Mesh(geometry, material);
+      pin.rotation.x = Math.PI;
+      pin.position.copy(bounds.getCenter(new THREE.Vector3()));
+      pin.position.y = bounds.max.y + 7;
+      marks.add(pin, new THREE.Box3Helper(bounds, "#e11d48"));
+    }
+    current.scene.add(marks);
+    return () => {
+      current.scene.remove(marks);
+      marks.children.forEach((c) => c instanceof THREE.Box3Helper && c.dispose());
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [highlightKey, layout, occupancyKey]);
 
   useEffect(() => {
     if (stage.current) stage.current.controls.autoRotate = spin;
