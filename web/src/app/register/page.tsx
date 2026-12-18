@@ -235,19 +235,8 @@ export default function RegisterWizardPage() {
           </CardHeader>
 
           <CardContent>
-            {step === 1 && needsBootstrap === false ? (
-              <div className="space-y-4">
-                <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                  A workspace already exists. Additional user accounts must be created by an
-                  Administrator under <strong>User Access</strong>.
-                </div>
-                <Link href="/login" className="block">
-                  <Button className="w-full">Go to Sign In</Button>
-                </Link>
-              </div>
-            ) : (
-              <>
-                {serverError && (
+            <>
+              {serverError && (
                   <div className="mb-4 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{serverError}</span>
@@ -337,7 +326,7 @@ export default function RegisterWizardPage() {
                       </div>
                     </div>
 
-                    <Button type="submit" className="w-full" disabled={isSubmitting || needsBootstrap === null}>
+                    <Button type="submit" className="w-full" disabled={isSubmitting}>
                       {isSubmitting ? "Creating account..." : "Continue to Warehouse Setup"}
                       <ArrowRight className="h-4 w-4" />
                     </Button>
@@ -632,7 +621,6 @@ export default function RegisterWizardPage() {
                   </div>
                 )}
               </>
-            )}
           </CardContent>
         </Card>
       </div>

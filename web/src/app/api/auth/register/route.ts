@@ -24,16 +24,8 @@ export async function POST(request: Request) {
 
     const userCount = await prisma.user.count();
     const isBootstrap = userCount === 0;
-
-    if (!isBootstrap) {
-      const session = await getSessionFromRequest(request);
-      if (!session) {
-        return apiError("Authentication required to create users", 401);
-      }
-      if (!hasPermission(session.role, "users:manage")) {
-        return apiError("Only administrators can create new users", 403);
-      }
-    }
+    const session = await getSessionFromRequest(request);
+    const isAdminCreate = Boolean(session && hasPermission(session.role, "users:manage"));
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -41,7 +33,11 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await hashPassword(parsed.password);
-    const assignedRole = isBootstrap ? "ADMIN" : (parsed.role ?? "WAREHOUSE_OPERATOR");
+    const assignedRole = isBootstrap
+      ? "ADMIN"
+      : isAdminCreate
+        ? (parsed.role ?? "WAREHOUSE_OPERATOR")
+        : "WAREHOUSE_MANAGER";
 
     const user = await prisma.user.create({
       data: {
@@ -72,7 +68,7 @@ export async function POST(request: Request) {
 
     const response = apiSuccess({ user, isBootstrap }, 201);
 
-    if (isBootstrap) {
+    if (!isAdminCreate) {
       const token = await signSessionToken({
         sub: user.id,
         email: user.email,

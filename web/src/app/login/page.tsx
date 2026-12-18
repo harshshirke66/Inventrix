@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -20,7 +19,6 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
-  const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -46,8 +44,7 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify(values),
       });
-      router.push("/");
-      router.refresh();
+      window.location.assign("/");
     } catch (err) {
       if (err instanceof ApiClientError) {
         setServerError(err.message);
