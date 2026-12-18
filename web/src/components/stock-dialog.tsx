@@ -37,6 +37,7 @@ const TITLES: Record<StockAction, string> = {
   ADJUSTMENT: "Correct the count",
 };
 
+const PACKAGE_UNITS = ["box", "carton", "packet", "bag", "drum", "pallet", "roll"];
 const SELECT = "h-9 w-full rounded-md border border-input bg-card px-3 text-sm";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -161,7 +162,9 @@ export function StockDialog({
   // Counted goods are one to a box unless said otherwise; weighed goods have to be told.
   const counted = unitsFor(base).length === 1;
   const [packText, setPack] = useState<string | null>(null);
-  const pack = packText ?? (counted ? "1" : "");
+  // Stock counted in boxes, bags and the like is already packed: one barcode each.
+  const packaged = PACKAGE_UNITS.includes(base.toLowerCase());
+  const pack = packaged ? "1" : (packText ?? (counted ? "1" : ""));
   const packSize = action === "INWARD" && pack ? toBaseQuantity(Number(pack), unit, base) : null;
   const boxCount = amount && packSize ? Math.ceil(amount / packSize) : 0;
   const [reason, setReason] = useState("");
@@ -307,8 +310,19 @@ export function StockDialog({
           )
         )}
 
-        {action === "INWARD" && (
-          <Field label={`How much is in one box / packet (${unit})`}>
+        {action === "INWARD" && packaged && boxCount > 0 && boxCount <= 500 && (
+          <p className="text-xs text-slate-500">
+            {boxCount} {boxCount === 1 ? "barcode" : "different barcodes"} will be made, one for each{" "}
+            {base.toLowerCase()}.
+          </p>
+        )}
+
+        {action === "INWARD" && !packaged && (
+          <Field
+            label={
+              counted ? `How many ${base} in one box` : `How much is in one box / packet (${unit})`
+            }
+          >
             <Input
               type="number"
               required
