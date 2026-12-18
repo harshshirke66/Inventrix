@@ -4,6 +4,12 @@ import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-res
 import { USER_ROLES } from "@/lib/rbac";
 import { hashPassword } from "@/lib/password";
 import { generateTempPassword } from "@/lib/temp-password";
+import { isMailConfigured, sendInvites } from "@/lib/mailer";
+
+// Hashing and emailing a full CSV takes longer than the default allows.
+export const maxDuration = 60;
+
+const loginUrl = (request: Request) => new URL("/login", request.url).toString();
 
 // Kept modest: each password takes a moment to hash.
 const inviteSchema = z.object({
@@ -84,7 +90,15 @@ export async function POST(request: Request) {
       created.push({ name, email, role, password });
     }
 
-    return apiSuccess({ created, skipped }, 201);
+    const sent = await sendInvites(created, loginUrl(request));
+    return apiSuccess(
+      {
+        created: created.map((u) => ({ ...u, emailed: sent.has(u.email) })),
+        skipped,
+        mailConfigured: isMailConfigured(),
+      },
+      201
+    );
   } catch (error) {
     return handleApiError(error);
   }
@@ -143,7 +157,20 @@ export async function PATCH(request: Request) {
       },
     });
 
-    return apiSuccess({ user: updated, temporaryPassword });
+    const sent = temporaryPassword
+      ? await sendInvites(
+          [{ name: updated.name, email: updated.email, password: temporaryPassword }],
+          loginUrl(request),
+          { reset: true }
+        )
+      : new Set<string>();
+
+    return apiSuccess({
+      user: updated,
+      temporaryPassword,
+      emailed: sent.has(updated.email),
+      mailConfigured: isMailConfigured(),
+    });
   } catch (error) {
     return handleApiError(error);
   }

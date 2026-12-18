@@ -28,11 +28,13 @@ interface Invited {
   name: string;
   email: string;
   password: string;
+  emailed: boolean;
 }
 
 interface InviteResult {
   created: Invited[];
   skipped: Array<{ email: string; reason: string }>;
+  mailConfigured: boolean;
 }
 
 function download(filename: string, rows: string[][]) {
@@ -95,15 +97,20 @@ export default function UsersSettingsPage() {
       role?: UserRole;
       resetPassword?: boolean;
     }) =>
-      apiFetch<{ user: UserRecord; temporaryPassword: string | null }>("/api/users", {
-        method: "PATCH",
-        body: JSON.stringify(payload),
-      }),
-    onSuccess: ({ user, temporaryPassword }) => {
+      apiFetch<{
+        user: UserRecord;
+        temporaryPassword: string | null;
+        emailed: boolean;
+        mailConfigured: boolean;
+      }>("/api/users", { method: "PATCH", body: JSON.stringify(payload) }),
+    onSuccess: ({ user, temporaryPassword, emailed, mailConfigured }) => {
       if (temporaryPassword) {
         setResult({
-          created: [{ name: user.name, email: user.email, password: temporaryPassword }],
+          created: [
+            { name: user.name, email: user.email, password: temporaryPassword, emailed },
+          ],
           skipped: [],
+          mailConfigured,
         });
       }
       void queryClient.invalidateQueries({ queryKey: ["users"] });
@@ -206,13 +213,25 @@ export default function UsersSettingsPage() {
                   <p className="font-semibold text-slate-900">
                     Temporary passwords are shown only now. Download or copy them.
                   </p>
+                  {!result.mailConfigured && (
+                    <p className="text-amber-700">
+                      Email is not set up, so share these passwords yourself.
+                    </p>
+                  )}
                   <ul className="max-h-48 divide-y overflow-y-auto">
                     {result.created.map((u) => (
                       <li key={u.email} className="flex flex-wrap justify-between gap-2 py-1">
                         <span>
                           {u.name} • {u.email}
                         </span>
-                        <span className="select-all font-mono">{u.password}</span>
+                        <span className="flex gap-2">
+                          {result.mailConfigured && (
+                            <span className={u.emailed ? "text-green-700" : "text-red-600"}>
+                              {u.emailed ? "Emailed" : "Email not sent"}
+                            </span>
+                          )}
+                          <span className="select-all font-mono">{u.password}</span>
+                        </span>
                       </li>
                     ))}
                   </ul>
