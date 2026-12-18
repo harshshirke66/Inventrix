@@ -607,8 +607,12 @@ model PurchaseOrderItem {
   unitPrice       Decimal @map("unit_price") @db.Decimal(12, 2)
   totalPrice      Decimal @map("total_price") @db.Decimal(12, 2)
   dispatchedQty   Int     @default(0) @map("dispatched_qty")
-  /// Units in one box, when the line was ordered in boxes.
+  /// Units in one pack, when the line was ordered in packs.
   boxSize         Int?    @map("box_size")
+  /// BOX, BAG, DRUM or PALLET.
+  packType        String? @map("pack_type")
+  /// Boxes on one pallet.
+  packInner       Int?    @map("pack_inner")
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])

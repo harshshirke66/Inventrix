@@ -21,9 +21,3 @@ export function daysLate(order: {
   const arrival = order.expectedAt ? Math.max(day(order.expectedAt), now) : now;
   return Math.max(0, arrival - day(order.deadlineAt));
 }
-
-/** "120 UNIT (10 boxes of 12)" */
-export function amount(quantity: number, unit: string, boxSize: number | null) {
-  const boxes = boxSize ? ` (${Math.floor(quantity / boxSize)} boxes of ${boxSize})` : "";
-  return `${quantity} ${unit}${boxes}`;
-}

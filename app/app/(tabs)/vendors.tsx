@@ -3,7 +3,9 @@ import { Alert, RefreshControl, Text, View } from "react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../../src/api";
 import { useProducts } from "../../src/data";
-import { amount, daysFromNow, daysLate, shortDate } from "../../src/orders";
+import { daysFromNow, daysLate, shortDate } from "../../src/orders";
+import { describeQuantity, PACK_TYPES, packName, resolveLine, type Line } from "../../src/packing";
+import { unitsFor } from "../../src/units";
 import { colors } from "../../src/theme";
 import { Button, Card, Chips, Field, FormScroll, Message, styles } from "../../src/ui";
 
@@ -38,6 +40,8 @@ interface Order {
     quantity: number;
     dispatchedQty: number;
     boxSize: number | null;
+    packType: string | null;
+    packInner: number | null;
     product: { name: string; unitOfMeasure: string };
   }>;
   followups: FollowUp[];
@@ -148,7 +152,7 @@ function OrderCard({ order }: { order: Order }) {
       {order.items.map((i) => (
         <Text key={i.id} style={styles.text}>
           {i.product.name}: {i.dispatchedQty} of{" "}
-          {amount(i.quantity, i.product.unitOfMeasure, i.boxSize)}
+          {describeQuantity({ ...i, unit: i.product.unitOfMeasure })}
         </Text>
       ))}
       <Text style={styles.muted}>
@@ -199,16 +203,6 @@ function OrderCard({ order }: { order: Order }) {
   );
 }
 
-/** What is being typed for one product on a new order. */
-interface Line {
-  boxed: boolean;
-  count: string;
-  perBox: string;
-}
-
-const isCount = (value: string) => /^[1-9]\d*$/.test(value);
-const unitsOf = (line: Line) => Number(line.count) * (line.boxed ? Number(line.perBox) : 1);
-
 function NewOrder({
   vendors,
   onPlaced,
@@ -233,10 +227,7 @@ function NewOrder({
     Boolean(supplierId) &&
     !badDate &&
     chosen.length > 0 &&
-    chosen.every((p) => {
-      const line = lines[p.id]!;
-      return isCount(line.count) && (!line.boxed || isCount(line.perBox));
-    });
+    chosen.every((p) => resolveLine(lines[p.id]!, p.unitOfMeasure));
   const change = (id: string, patch: Partial<Line>) =>
     setLines((all) => ({ ...all, [id]: { ...all[id]!, ...patch } }));
 
@@ -248,14 +239,10 @@ function NewOrder({
           supplierId,
           notes,
           ...(deadline ? { deadline } : {}),
-          items: chosen.map((p) => {
-            const line = lines[p.id]!;
-            return {
-              productId: p.id,
-              quantity: unitsOf(line),
-              ...(line.boxed ? { boxSize: Number(line.perBox) } : {}),
-            };
-          }),
+          items: chosen.map((p) => ({
+            productId: p.id,
+            ...resolveLine(lines[p.id]!, p.unitOfMeasure)!,
+          })),
         },
       }),
     onSuccess: (r) =>
@@ -280,42 +267,77 @@ function NewOrder({
         <Field label="Find a product" value={search} onChangeText={setSearch} autoCorrect={false} />
         <Chips
           value=""
-          onChange={(id) =>
-            setLines((all) => ({ ...all, [id]: { boxed: false, count: "", perBox: "" } }))
-          }
+          onChange={(id) => {
+            const unit = products.data?.find((p) => p.id === id)?.unitOfMeasure ?? "UNIT";
+            setLines((all) => ({
+              ...all,
+              [id]: { pack: "LOOSE", count: "", contents: "", boxes: "", unit },
+            }));
+          }}
           options={matches.map((p) => ({ value: p.id, label: `+ ${p.name}` }))}
         />
         {chosen.map((p) => {
           const line = lines[p.id]!;
+          const resolved = resolveLine(line, p.unitOfMeasure);
+          const units = unitsFor(p.unitOfMeasure);
+          const holder = line.pack === "PALLET" ? "box" : packName(line.pack, 1);
           return (
             <View key={p.id} style={{ gap: 8, borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }}>
               <Text style={[styles.text, { fontWeight: "700" }]}>{p.name}</Text>
-              <Chips
-                value={line.boxed ? "boxes" : "units"}
-                onChange={(v) => change(p.id, { boxed: v === "boxes" })}
+              <Text style={styles.label}>Packaging</Text>
+              <Chips<Line["pack"]>
+                value={line.pack}
+                onChange={(pack) => change(p.id, { pack, contents: "", boxes: "" })}
                 options={[
-                  { value: "units", label: `In ${p.unitOfMeasure}` },
-                  { value: "boxes", label: "In boxes" },
+                  { value: "LOOSE", label: "Loose" },
+                  ...PACK_TYPES.map((type) => ({
+                    value: type,
+                    label: type === "BOX" ? "Box / carton" : type[0] + type.slice(1).toLowerCase(),
+                  })),
                 ]}
               />
+              {units.length > 1 && (
+                <Chips
+                  value={line.unit}
+                  onChange={(unit) => change(p.id, { unit })}
+                  options={units.map((u) => ({ value: u, label: u }))}
+                />
+              )}
               <Field
-                label={line.boxed ? "Number of boxes" : `Quantity (${p.unitOfMeasure})`}
+                label={line.pack === "LOOSE" ? `Quantity (${line.unit})` : `Number of ${packName(line.pack, 2)}`}
                 keyboardType="number-pad"
                 value={line.count}
                 onChangeText={(count) => change(p.id, { count })}
               />
-              {line.boxed && (
+              {line.pack === "PALLET" && (
                 <Field
-                  label={`${p.unitOfMeasure} in one box`}
+                  label="Boxes on one pallet"
                   keyboardType="number-pad"
-                  value={line.perBox}
-                  onChangeText={(perBox) => change(p.id, { perBox })}
+                  value={line.boxes}
+                  onChangeText={(boxes) => change(p.id, { boxes })}
                 />
               )}
-              {line.boxed && isCount(line.count) && isCount(line.perBox) && (
-                <Text style={styles.muted}>
-                  Total {unitsOf(line)} {p.unitOfMeasure}
-                </Text>
+              {line.pack !== "LOOSE" && (
+                <Field
+                  label={`${line.unit} in one ${holder}`}
+                  keyboardType="decimal-pad"
+                  value={line.contents}
+                  onChangeText={(contents) => change(p.id, { contents })}
+                />
+              )}
+              {resolved && (
+                <Message
+                  text={`Total: ${describeQuantity({
+                    unit: p.unitOfMeasure,
+                    boxSize: null,
+                    packType: null,
+                    packInner: null,
+                    ...resolved,
+                  })}`}
+                />
+              )}
+              {!resolved && line.count !== "" && (line.pack === "LOOSE" || line.contents !== "") && (
+                <Text style={styles.muted}>It must come to a whole number of {p.unitOfMeasure}.</Text>
               )}
               <Button
                 title="Remove"

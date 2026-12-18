@@ -27,6 +27,8 @@ export async function GET(request: Request) {
             quantity: true,
             dispatchedQty: true,
             boxSize: true,
+            packType: true,
+            packInner: true,
             product: { select: { sku: true, name: true, unitOfMeasure: true } },
           },
         },

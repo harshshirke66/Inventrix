@@ -5,10 +5,17 @@ import { useMutation } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import type { ProductOption, Vendor } from "@/app/(dashboard)/suppliers/page";
 import { apiFetch } from "@/lib/api-client";
+import { PACK_TYPES, packName } from "@/lib/packing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const emptyLine = { productId: "", quantity: "", unitPrice: "", perBox: "" };
+const emptyLine = { productId: "", pack: "", quantity: "", unitPrice: "", perBox: "", boxes: "" };
+
+type Line = typeof emptyLine;
+
+/** Units in one pack; a pallet holds several boxes. 1 for loose goods. */
+const packSize = (l: Line) =>
+  l.pack ? Number(l.perBox) * (l.pack === "PALLET" ? Number(l.boxes) : 1) : 1;
 
 /** An order to one vendor, for one product or several. */
 export function VendorOrderForm({
@@ -23,7 +30,7 @@ export function VendorOrderForm({
   const [lines, setLines] = useState([emptyLine]);
   const [notes, setNotes] = useState("");
   const [deadline, setDeadline] = useState("");
-  const filled = lines.filter((l) => l.productId && Number(l.quantity) > 0);
+  const filled = lines.filter((l) => l.productId && Number(l.quantity) > 0 && packSize(l) > 0);
 
   const place = useMutation({
     mutationFn: () =>
@@ -33,12 +40,13 @@ export function VendorOrderForm({
           supplierId: vendor.id,
           notes,
           ...(deadline ? { deadline } : {}),
-          // With a box size, the quantity typed is a number of boxes. Prices are per unit.
+          // With a pack type, the quantity typed is a number of packs. Prices are per unit.
           items: filled.map((l) => ({
             productId: l.productId,
-            quantity: Number(l.quantity) * Number(l.perBox || 1),
+            quantity: Number(l.quantity) * packSize(l),
             unitPrice: Number(l.unitPrice || 0),
-            ...(Number(l.perBox) > 0 ? { boxSize: Number(l.perBox) } : {}),
+            ...(l.pack ? { packType: l.pack, boxSize: packSize(l) } : {}),
+            ...(l.pack === "PALLET" ? { packInner: Number(l.boxes) } : {}),
           })),
         }),
       }),
@@ -83,23 +91,49 @@ export function VendorOrderForm({
             min={1}
             aria-label="Quantity"
             placeholder={
-              line.perBox
-                ? "Boxes"
+              line.pack
+                ? `No. of ${packName(line.pack, 2)}`
                 : `Quantity ${products.find((p) => p.id === line.productId)?.unitOfMeasure ?? ""}`
             }
             className="w-32"
             value={line.quantity}
             onChange={(e) => change(index, { quantity: e.target.value })}
           />
-          <Input
-            type="number"
-            min={1}
-            aria-label="Units in one box"
-            placeholder="Per box (optional)"
-            className="w-36"
-            value={line.perBox}
-            onChange={(e) => change(index, { perBox: e.target.value })}
-          />
+          <select
+            aria-label="Packaging"
+            className="h-9 rounded-md border bg-white px-2 text-sm"
+            value={line.pack}
+            onChange={(e) => change(index, { pack: e.target.value, perBox: "", boxes: "" })}
+          >
+            <option value="">Loose</option>
+            {PACK_TYPES.map((type) => (
+              <option key={type} value={type}>
+                In {packName(type, 2)}
+              </option>
+            ))}
+          </select>
+          {line.pack === "PALLET" && (
+            <Input
+              type="number"
+              min={1}
+              aria-label="Boxes on one pallet"
+              placeholder="Boxes per pallet"
+              className="w-36"
+              value={line.boxes}
+              onChange={(e) => change(index, { boxes: e.target.value })}
+            />
+          )}
+          {line.pack && (
+            <Input
+              type="number"
+              min={1}
+              aria-label="Quantity in one pack"
+              placeholder={`Qty per ${line.pack === "PALLET" ? "box" : packName(line.pack, 1)}`}
+              className="w-36"
+              value={line.perBox}
+              onChange={(e) => change(index, { perBox: e.target.value })}
+            />
+          )}
           <Input
             type="number"
             min={0}

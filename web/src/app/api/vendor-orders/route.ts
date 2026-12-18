@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
-import { sendNotice } from "@/lib/mailer";
+import { sendOrderMail } from "@/lib/mailer";
+import { describeQuantity, PACK_TYPES } from "@/lib/packing";
 import { chaseLateOrder } from "@/lib/order-calls";
 
 /** Every order placed with a vendor, with how much of it they say has left. */
@@ -47,8 +48,10 @@ const orderSchema = z.object({
         productId: z.string().min(1),
         quantity: z.number().int().min(1).max(1_000_000),
         unitPrice: z.number().min(0).max(10_000_000).default(0),
-        /** Units in one box, when ordering in boxes. */
-        boxSize: z.number().int().min(1).max(100_000).optional(),
+        /** Units in one pack, when ordering in packs. */
+        boxSize: z.number().int().min(1).max(1_000_000).optional(),
+        packType: z.enum(PACK_TYPES).optional(),
+        packInner: z.number().int().min(1).max(10_000).optional(),
       })
     )
     .min(1)
@@ -78,7 +81,7 @@ export async function POST(request: Request) {
     if (items.some((i) => !byId.has(i.productId))) return apiError("Product not found", 404);
 
     if (items.some((i) => i.boxSize && i.quantity % i.boxSize !== 0)) {
-      return apiError("Quantity must be a whole number of boxes", 400);
+      return apiError("Quantity must be a whole number of packs", 400);
     }
 
     const poNumber = `PO-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 4).toUpperCase()}`;
@@ -110,24 +113,32 @@ export async function POST(request: Request) {
     });
 
     const emailed = supplier.email
-      ? await sendNotice({
-          to: supplier.email,
-          subject: `New order ${poNumber} from INVENTRIX`,
-          text: [
-            `Hello ${supplier.contactName || supplier.name},`,
-            "",
-            `You have a new order, ${poNumber}:`,
-            ...items.map((i) => {
+      ? await sendOrderMail(
+          {
+            to: supplier.email,
+            name: supplier.contactName || supplier.name,
+            poNumber,
+            deadline,
+            notes: notes || undefined,
+            lines: items.map((i) => {
               const p = byId.get(i.productId)!;
-              const boxes = i.boxSize ? ` (${i.quantity / i.boxSize} boxes of ${i.boxSize})` : "";
-              return `- ${p.name}: ${i.quantity} ${p.unitOfMeasure}${boxes}`;
+              return {
+                product: p.name,
+                amount: describeQuantity({
+                  quantity: i.quantity,
+                  unit: p.unitOfMeasure,
+                  boxSize: i.boxSize ?? null,
+                  packType: i.packType ?? null,
+                  packInner: i.packInner ?? null,
+                }),
+              };
             }),
-            ...(deadline ? ["", `Needed by: ${deadline}`] : []),
-            ...(notes ? ["", `Note: ${notes}`] : []),
-            "",
-            "Open the INVENTRIX phone app to update the dispatch.",
-          ].join("\n"),
-        })
+          },
+          new URL(
+            "/logo.png",
+            /localhost|127\.0\.0\.1/.test(request.url) ? "https://inventrix-nu.vercel.app" : request.url
+          ).toString()
+        )
       : false;
 
     return apiSuccess({ order, emailed, invited: Boolean(supplier.userId) }, 201);

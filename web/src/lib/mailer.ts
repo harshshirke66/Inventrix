@@ -140,19 +140,99 @@ export async function sendInvites(
   return sent;
 }
 
-/** A plain message, such as a new order. Returns whether it was sent; failure is only logged. */
-export async function sendNotice(mail: { to: string; subject: string; text: string }) {
-  if (!isMailConfigured()) return false;
-  const mailer = createTransport();
+export interface OrderMail {
+  to: string;
+  name: string;
+  poNumber: string;
+  lines: Array<{ product: string; amount: string }>;
+  /** YYYY-MM-DD the goods are needed by. */
+  deadline?: string;
+  notes?: string;
+}
+
+export function buildOrderMail(order: OrderMail, logoUrl: string) {
+  const { to, name, poNumber, lines, notes } = order;
+  const needed = order.deadline
+    ? new Date(order.deadline).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+  const cell = "padding:12px 16px;border-top:1px solid #e4e8ef";
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background:#f5f6f9;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#111a2e">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f9;padding:24px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e4e8ef;border-radius:16px;overflow:hidden">
+  <tr><td align="center" style="padding:24px 24px 16px">
+    <img src="${escapeHtml(logoUrl)}" alt="INVENTRIX" width="220" style="display:block;border:0;font-size:24px;font-weight:bold;color:#111a2e">
+  </td></tr>
+  <tr><td style="background:#111a2e;border-bottom:4px solid #da1b2c;padding:22px 32px">
+    <div style="font-size:20px;font-weight:bold;color:#ffffff">New purchase order</div>
+    <div style="font-size:13px;color:#cbd2e1;padding-top:4px">${escapeHtml(poNumber)}</div>
+  </td></tr>
+  <tr><td style="padding:28px 32px;font-size:15px;line-height:1.6">
+    <p style="margin:0 0 12px">Hello <strong>${escapeHtml(name)}</strong>,</p>
+    <p style="margin:0 0 20px">You have received a new order. Please confirm what you dispatch and when it will arrive.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e4e8ef;border-radius:12px;font-size:14px">
+      <tr><td style="padding:10px 16px;background:#f5f6f9;font-weight:bold">Product</td><td style="padding:10px 16px;background:#f5f6f9;font-weight:bold">Quantity</td></tr>
+      ${lines
+        .map(
+          (line) =>
+            `<tr><td style="${cell}">${escapeHtml(line.product)}</td><td style="${cell}">${escapeHtml(line.amount)}</td></tr>`
+        )
+        .join("")}
+    </table>
+    ${needed ? `<p style="margin:16px 0 0;padding:12px 16px;background:#fdecee;border-radius:10px;font-weight:bold;color:#da1b2c">Deliver by ${needed}</p>` : ""}
+    ${notes ? `<p style="margin:16px 0 0"><strong>Note from buyer:</strong> ${escapeHtml(notes)}</p>` : ""}
+    <p style="margin:20px 0 0">Open the <strong>INVENTRIX phone app</strong> and sign in as <strong>Vendor</strong> to update the dispatch.</p>
+  </td></tr>
+  <tr><td style="border-top:1px solid #e4e8ef;padding:16px 32px;font-size:12px;color:#667085;text-align:center">
+    Sent by INVENTRIX on behalf of your buyer.
+  </td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+
+  return {
+    to: { name, address: to },
+    subject: `New order ${poNumber}${needed ? ` - deliver by ${needed}` : ""}`,
+    html,
+    text: [
+      `Hello ${name},`,
+      "",
+      `You have a new order, ${poNumber}:`,
+      ...lines.map((line) => `- ${line.product}: ${line.amount}`),
+      ...(needed ? ["", `Deliver by: ${needed}`] : []),
+      ...(notes ? ["", `Note: ${notes}`] : []),
+      "",
+      "Open the INVENTRIX phone app and sign in as Vendor to update the dispatch.",
+    ].join("\n"),
+  };
+}
+
+/** Returns whether it was sent; a mail problem never undoes the order. */
+export async function sendOrderMail(
+  order: OrderMail,
+  logoUrl: string,
+  { transport }: { transport?: Transporter } = {}
+) {
+  if (!transport && !isMailConfigured()) return false;
+  const mailer = transport ?? createTransport();
   const configured = process.env.SMTP_FROM || process.env.SMTP_USER || "";
   try {
     await mailer.sendMail({
       from: { name: "INVENTRIX", address: /<([^>]+)>/.exec(configured)?.[1] ?? configured.trim() },
-      ...mail,
+      ...buildOrderMail(order, logoUrl),
     });
     return true;
   } catch (error) {
-    console.error("Email failed:", error instanceof Error ? error.message : error);
+    console.error("Order email failed:", error instanceof Error ? error.message : error);
     return false;
   } finally {
     mailer.close();

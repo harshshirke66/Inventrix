@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import nodemailer, { type Transporter } from "nodemailer";
-import { sendInvites } from "../mailer";
+import { buildOrderMail, sendInvites } from "../mailer";
 
 const invite = { name: "Asha Roy", email: "asha@example.com", password: "Temp1234ab" };
 
@@ -51,4 +51,23 @@ test("nothing is sent when SMTP is not set up", async () => {
   delete process.env.SMTP_PASS;
   const sent = await sendInvites([invite], "https://example.com/login");
   assert.equal(sent.size, 0);
+});
+
+test("an order email lists each product, escapes text and shows the delivery date", () => {
+  const mail = buildOrderMail(
+    {
+      to: "vendor@example.com",
+      name: "Kri <b>",
+      poNumber: "PO-1",
+      deadline: "2026-12-21",
+      notes: "Handle <carefully>",
+      lines: [{ product: "Phone", amount: "75 UNIT (5 boxes × 15)" }],
+    },
+    "https://example.com/logo.png"
+  );
+  assert.equal(mail.subject, "New order PO-1 - deliver by 21 December 2026");
+  assert.match(mail.html, /75 UNIT \(5 boxes × 15\)/);
+  assert.match(mail.html, /Kri &#60;b&#62;/);
+  assert.doesNotMatch(mail.html, /<carefully>/);
+  assert.match(mail.text, /- Phone: 75 UNIT/);
 });

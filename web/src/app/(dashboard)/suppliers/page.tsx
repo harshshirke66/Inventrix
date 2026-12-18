@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Phone, Plus, Send, ShoppingCart, Trash2, Truck, X } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { daysLate, dispatchProgress } from "@/lib/order-progress";
+import { describeQuantity } from "@/lib/packing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -59,6 +60,8 @@ interface Order {
     quantity: number;
     dispatchedQty: number;
     boxSize: number | null;
+    packType: string | null;
+    packInner: number | null;
     product: { name: string; unitOfMeasure: string };
   }>;
 }
@@ -319,8 +322,8 @@ function OrderRow({ order }: { order: Order }) {
         </div>
         {order.items.map((i) => (
           <p key={i.id} className="text-xs text-slate-600">
-            {i.product.name}: <b>{i.dispatchedQty}</b> of {i.quantity} {i.product.unitOfMeasure}
-            {i.boxSize ? ` (${i.quantity / i.boxSize} boxes of ${i.boxSize})` : ""} dispatched
+            {i.product.name}: <b>{i.dispatchedQty}</b> of{" "}
+            {describeQuantity({ ...i, unit: i.product.unitOfMeasure })} dispatched
           </p>
         ))}
         <p className="text-xs text-slate-500">

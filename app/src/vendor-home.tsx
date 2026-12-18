@@ -4,7 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { useAuth } from "./auth";
-import { amount, daysFromNow, daysLate, shortDate } from "./orders";
+import { daysFromNow, daysLate, shortDate } from "./orders";
+import { describeQuantity, packName } from "./packing";
 import { colors } from "./theme";
 import { Button, Card, Chips, Field, FormScroll, Message, styles, type IconName } from "./ui";
 
@@ -22,6 +23,8 @@ interface Order {
     quantity: number;
     dispatchedQty: number;
     boxSize: number | null;
+    packType: string | null;
+    packInner: number | null;
     product: { sku: string; name: string; unitOfMeasure: string };
   }>;
 }
@@ -134,7 +137,7 @@ function OrderCard({ order }: { order: Order }) {
   const percent = ordered ? Math.min(100, Math.round((dispatched / ordered) * 100)) : 0;
 
   const [editing, setEditing] = useState(false);
-  // Lines ordered in boxes are typed in boxes; the server always counts units.
+  // Lines ordered in packs are typed in packs; the server always counts units.
   const [sent, setSent] = useState<Record<string, string>>(
     Object.fromEntries(
       order.items.map((i) => [i.id, String(Math.floor(i.dispatchedQty / (i.boxSize ?? 1)))])
@@ -196,17 +199,17 @@ function OrderCard({ order }: { order: Order }) {
           key={i.id}
           style={{ gap: 8, borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }}
         >
-          <View style={[styles.row, { justifyContent: "space-between" }]}>
-            <Text style={[styles.text, { fontWeight: "700", flexShrink: 1 }]}>{i.product.name}</Text>
+          <View>
+            <Text style={[styles.text, { fontWeight: "700" }]}>{i.product.name}</Text>
             <Text style={styles.muted}>
-              {amount(i.quantity, i.product.unitOfMeasure, i.boxSize)}
+              {describeQuantity({ ...i, unit: i.product.unitOfMeasure })}
             </Text>
           </View>
           {editing && (
             <View style={[styles.row, { alignItems: "flex-end" }]}>
               <View style={{ flex: 1 }}>
                 <Field
-                  label={i.boxSize ? "Boxes dispatched so far" : "Dispatched so far"}
+                  label={i.boxSize ? `${packName(i.packType, 2)} dispatched so far` : "Dispatched so far"}
                   keyboardType="number-pad"
                   value={sent[i.id] ?? ""}
                   onChangeText={(value) => set(i.id, value)}

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { daysLate } from "@/lib/order-progress";
+import { describeQuantity } from "@/lib/packing";
 import { sendCallPush } from "@/lib/push";
 
 /** How long a call waits to be answered: long enough to open the app from a notification. */
@@ -73,6 +74,8 @@ export function callInstructions(order: {
     quantity: number;
     dispatchedQty: number;
     boxSize: number | null;
+    packType: string | null;
+    packInner: number | null;
     product: { name: string; unitOfMeasure: string };
   }>;
 }) {
@@ -85,8 +88,8 @@ export function callInstructions(order: {
     `Vendor: ${order.supplier.name}${order.supplier.contactName ? `, contact ${order.supplier.contactName}` : ""}.`,
     `Order ${order.poNumber}. Needed by ${date(order.deadlineAt)}. Vendor's promised arrival: ${date(order.expectedAt)}.`,
     ...order.items.map((i) => {
-      const boxes = i.boxSize ? ` (${i.quantity / i.boxSize} boxes of ${i.boxSize})` : "";
-      return `- ${i.product.name}: ordered ${i.quantity} ${i.product.unitOfMeasure}${boxes}, dispatched ${i.dispatchedQty}.`;
+      const ordered = describeQuantity({ ...i, unit: i.product.unitOfMeasure });
+      return `- ${i.product.name}: ordered ${ordered}, dispatched ${i.dispatchedQty} ${i.product.unitOfMeasure}.`;
     }),
     late
       ? `The order is ${late} day(s) late. Ask the reason for the delay and a firm new arrival date.`
