@@ -15,13 +15,22 @@ test("an invite carries the address, temporary password and sign-in link", async
     return info;
   }) as typeof transport.sendMail;
 
-  const sent = await sendInvites([invite], "https://example.com/login", { transport });
+  process.env.SMTP_FROM = "Someone Else <mail@example.com>";
+  const sent = await sendInvites(
+    [{ ...invite, name: "Asha <b>Roy</b>" }],
+    "https://example.com/login",
+    { transport }
+  );
 
   assert.deepEqual([...sent], [invite.email]);
   const message = JSON.parse(messages[0]!);
   assert.equal(message.to[0].address, invite.email);
   assert.match(message.text, /Temp1234ab/);
   assert.match(message.text, /https:\/\/example\.com\/login/);
+  assert.deepEqual(message.from, { address: "mail@example.com", name: "INVENTRIX" });
+  assert.match(message.html, /Temp1234ab/);
+  assert.match(message.html, /https:\/\/example\.com\/logo\.png/);
+  assert.doesNotMatch(message.html, /<b>Roy/);
 });
 
 test("a failed send is reported as not sent instead of throwing", async () => {
