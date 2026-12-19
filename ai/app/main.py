@@ -1,4 +1,7 @@
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+
+from app import status_page
 from app.config import settings
 
 app = FastAPI(
@@ -24,9 +27,7 @@ app.include_router(vision_router)
 app.include_router(misplaced_router)
 
 
-# HEAD too: uptime monitors use it.
-@app.api_route("/health", methods=["GET", "HEAD"])
-def health() -> dict[str, object]:
+def _status() -> dict[str, object]:
     return {
         "service": "inventrix-ai",
         "status": "healthy",
@@ -38,3 +39,19 @@ def health() -> dict[str, object]:
             "optimization": "ready",
         },
     }
+
+
+# HEAD too: uptime monitors use it.
+@app.api_route("/health", methods=["GET", "HEAD"])
+def health(request: Request, format: str | None = None):
+    # A browser asks for HTML; the web app and monitors do not.
+    wants_page = format != "json" and "text/html" in request.headers.get("accept", "")
+    headers = {"Vary": "Accept"}
+    if wants_page:
+        return HTMLResponse(status_page.render(), headers=headers)
+    return JSONResponse(_status(), headers=headers)
+
+
+@app.get("/", include_in_schema=False)
+def home() -> HTMLResponse:
+    return HTMLResponse(status_page.render())
