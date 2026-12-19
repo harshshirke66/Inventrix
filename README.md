@@ -15,8 +15,6 @@
   <img src="https://img.shields.io/badge/Polygon_Amoy-111A2E?style=flat-square&logo=polygon&logoColor=white" alt="Polygon Amoy testnet">
 </p>
 
-<p align="center"><b>Intelligence behind every inventory.</b></p>
-
 ---
 
 In a small warehouse, the stock register and the actual shelves slowly stop matching. After that, people rely on memory and phone calls. **Inventrix gives every box a barcode, every shelf a place on the map, and every late order a follow-up call.**
@@ -124,14 +122,33 @@ flowchart TB
     N --> E["Email and push alerts"]
 ```
 
-| Folder | What is inside |
-|---|---|
-| [`web/`](web) | Next.js app: dashboard, landing page and the REST API, with Prisma |
-| [`app/`](app) | Expo (React Native) app for managers, workers and vendors |
-| [`ai/`](ai) | FastAPI service: map from photos, picking route, misplaced-item search |
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <h3>🖥️ <a href="web"><code>web/</code></a></h3>
+      <b>Website and API</b><br>
+      <sub>Next.js dashboard, landing page and REST API, with Prisma</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <h3>📱 <a href="app"><code>app/</code></a></h3>
+      <b>Phone app</b><br>
+      <sub>Expo (React Native) for managers, workers and vendors</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <h3>🧠 <a href="ai"><code>ai/</code></a></h3>
+      <b>AI service</b><br>
+      <sub>FastAPI: map from photos, picking route, misplaced-item search</sub>
+    </td>
+  </tr>
+</table>
 
----
+<br>
 
 <p align="center">
-  Built for <b>Srujan 2026</b> · <a href="LICENSE">MIT License</a>
+  <img src=".github/readme/footer.svg" alt="Intelligence behind every inventory. Built for Srujan 2026." width="100%">
+</p>
+
+<p align="center">
+  <a href="https://inventrix-nu.vercel.app"><img src="https://img.shields.io/badge/Open_the_live_app-DA1B2C?style=for-the-badge" alt="Open the live app"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/MIT_License-111A2E?style=for-the-badge" alt="MIT License"></a>
 </p>
