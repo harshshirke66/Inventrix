@@ -32,6 +32,17 @@ function Heading({ eyebrow, title, text }: { eyebrow: string; title: string; tex
   );
 }
 
+const FOOTER_LINKS: Array<{ title: string; links: Array<[string, string]> }> = [
+  { title: "Explore", links: [["How it works", "#flow"], ["Who uses it", "#people"], ["Paperwork", "#records"]] },
+  { title: "Get started", links: [["Create workspace", "/register"], ["Sign in", "/login"]] },
+];
+
+const CARTONS = [
+  { size: 44, red: false }, { size: 36, red: false }, { size: 52, red: true }, { size: 40, red: false },
+  { size: 48, red: false }, { size: 34, red: false }, { size: 46, red: false }, { size: 38, red: false },
+  { size: 50, red: false }, { size: 42, red: false }, { size: 36, red: false }, { size: 48, red: false },
+];
+
 const card = "rounded-2xl bg-white p-5 shadow-xl shadow-slate-900/10";
 
 const STEPS: Array<{ title: string; text: string; stage: string; visual: ReactNode }> = [
@@ -289,9 +300,60 @@ export default function WelcomePage() {
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-slate-500">
-        <Logo className="h-7" />
-        <p>Intelligence behind every inventory.</p>
+      <footer className="overflow-hidden border-t border-slate-200 bg-white">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 pb-10 pt-14 sm:grid-cols-[2fr_1fr_1fr]">
+          <div>
+            <Logo className="h-10" />
+            <p className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">
+              Intelligence behind <span className="text-primary">every inventory.</span>
+            </p>
+            <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-500">
+              A floor map, a barcode on every box and a follow-up on every late order.
+            </p>
+          </div>
+          {FOOTER_LINKS.map((group) => (
+            <nav key={group.title} aria-label={group.title}>
+              <p className="text-xs font-bold uppercase tracking-[0.25em] text-slate-400">{group.title}</p>
+              <ul className="mt-4 space-y-3 text-sm font-semibold text-slate-700">
+                {group.links.map(([label, href]) => (
+                  <li key={href}>
+                    <Link href={href} className="inline-flex items-center gap-1.5 hover:text-primary">
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+
+        {/* Cartons riding a conveyor. The row is repeated so the loop has no seam. */}
+        <div aria-hidden className="relative">
+          <div className="flex w-max items-end motion-safe:animate-[belt_28s_linear_infinite]">
+            {[...CARTONS, ...CARTONS].map((carton, i) => (
+              <div key={i} className="flex w-40 justify-center">
+                <span
+                  className={`relative block rounded-t-md ${carton.red ? "bg-primary" : "bg-[#d2a870]"}`}
+                  style={{ width: carton.size, height: carton.size }}
+                >
+                  <span className="absolute inset-y-0 left-1/2 w-2 -translate-x-1/2 bg-white/40" />
+                  <Bars className="absolute bottom-1.5 left-1.5 h-3 w-5 bg-white text-slate-900" />
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="h-1 bg-primary" />
+          <div className="h-5 bg-[#26345c] [background-image:radial-gradient(circle,#9aa3b8_5px,transparent_6px)] [background-position:center] [background-size:40px_20px]" />
+        </div>
+
+        <div className="bg-slate-50">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs text-slate-500">
+            <p>© 2026 Inventrix</p>
+            <p>
+              Built for <span className="font-bold text-slate-800">Srujan 2026</span>
+            </p>
+          </div>
+        </div>
       </footer>
     </div>
   );
