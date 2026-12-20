@@ -129,7 +129,8 @@ async function askGemini(system: string, user: string) {
 export async function summarizeCall(turns: Turn[], lines: CallLine[], today = indiaToday()) {
   if (!turns.length) return null;
   const system = instructions(lines, today);
-  const user = turns.map((t) => `${t.who}: ${t.text}`).join("\n");
+  // A real call is far shorter; the cap stops a made-up transcript from draining the quota.
+  const user = turns.map((t) => `${t.who}: ${t.text}`).join("\n").slice(-24_000);
   const providers = [
     process.env.GROQ_API_KEY ? askGroq : null,
     process.env.GEMINI_API_KEY ? askGemini : null,

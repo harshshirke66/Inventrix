@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
+import { takeAiTurn } from "@/lib/limits";
 import { normalizeLayout } from "@/lib/warehouse-layout";
 
 export const maxDuration = 90;
@@ -21,10 +22,13 @@ const requestSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    await requireAuth(request, "warehouses:write");
+    const session = await requireAuth(request, "warehouses:write");
     const { imageAspect, ...parsed } = requestSchema.parse(await request.json());
 
     const aiUrl = process.env.AI_SERVICE_URL || "http://localhost:8000";
+    if (!(await takeAiTurn("AI_MAP", { userId: session.sub, orgId: session.orgId }))) {
+      return apiError("Today's AI mapping limit is used up. You can draw the map yourself.", 429);
+    }
     let res: Response;
     try {
       res = await fetch(`${aiUrl}/vision/warehouse-layout`, {

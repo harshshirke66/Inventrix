@@ -4,6 +4,7 @@ import { recordProof } from "@/lib/proofs";
 import { apiError, apiSuccess, handleApiError, requireAuth } from "@/lib/api-response";
 import { callInstructions, liveModel } from "@/lib/order-calls";
 import { mailDispatchDocuments } from "@/lib/documents";
+import { takeAiTurn } from "@/lib/limits";
 import { dispatchUpdates, summarizeCall } from "@/lib/call-summary";
 
 const bodySchema = z.discriminatedUnion("action", [
@@ -72,6 +73,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!process.env.GEMINI_API_KEY) {
         return apiError("Voice calls are not set up: GEMINI_API_KEY is missing on the server", 503);
       }
+      // Counted against the buyer's workspace, whose order the call is about.
+      const orgId = call.order.supplier.orgId;
+      if (!(await takeAiTurn("AI_CALL", { userId: session.sub, orgId }))) {
+        return apiError("Today's voice call limit is used up. Update the order by hand.", 429);
+      }
       const token = await createLiveToken();
       if (!token) return apiError("Could not start the voice service. Try again.", 502);
       // The vendor may have hung up while the pass was being made.
@@ -94,6 +100,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     if (call.status !== "IN_PROGRESS") return apiError("This call has ended", 409);
     const spoke = body.transcript.some((t) => t.who === "vendor");
+    // Claim the call first, so that repeating this request cannot run the summary again.
+    const claimed = await prisma.orderCall.updateMany({
+      where: { id, status: "IN_PROGRESS" },
+      data: { status: spoke ? "DONE" : "MISSED" },
+    });
+    if (!claimed.count) return apiError("This call has ended", 409);
     const lines = call.order.items.map((i) => ({
       ...i,
       product: i.product.name,
@@ -106,7 +118,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await prisma.orderCall.update({
       where: { id },
       data: {
-        status: spoke ? "DONE" : "MISSED",
         transcript: body.transcript,
         summary: result?.summary ?? null,
         endedAt: new Date(),

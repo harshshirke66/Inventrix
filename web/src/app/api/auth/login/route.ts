@@ -7,6 +7,7 @@ import {
 import { verifyPassword } from "@/lib/password";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api-response";
 import type { UserRole } from "@/lib/rbac";
+import { takeTurn } from "@/lib/limits";
 
 /** Wrong passwords an account may get before it has to wait. */
 const MAX_FAILURES = 10;
@@ -31,21 +32,22 @@ export async function POST(request: Request) {
       return apiError("Invalid email or password", 401);
     }
 
-    const failure = { userId: user.id, action: "AUTH_LOGIN_FAILED" };
-    const failures = await prisma.auditLog.count({
-      where: { ...failure, createdAt: { gte: new Date(Date.now() - WINDOW_MS) } },
-    });
-    if (failures >= MAX_FAILURES) {
+    // Counted before the password is checked, so that guesses sent all at once are stopped too.
+    const attempt = await takeTurn(
+      { userId: user.id, action: "AUTH_LOGIN_FAILED" },
+      [{ where: { userId: user.id }, max: MAX_FAILURES }],
+      WINDOW_MS
+    );
+    if (!attempt) {
       return apiError("Too many wrong passwords. Try again in 15 minutes.", 429);
     }
 
     const valid = await verifyPassword(parsed.password, user.passwordHash);
     if (!valid) {
-      await prisma.auditLog.create({
-        data: { ...failure, entityType: "user", entityId: user.id },
-      });
       return apiError("Invalid email or password", 401);
     }
+    // It was the right password, so it does not count against the account.
+    await prisma.auditLog.delete({ where: { id: attempt } });
 
     const token = await signSessionToken({
       sub: user.id,
