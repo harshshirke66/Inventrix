@@ -8,6 +8,10 @@ import { verifyPassword } from "@/lib/password";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api-response";
 import type { UserRole } from "@/lib/rbac";
 
+/** Wrong passwords an account may get before it has to wait. */
+const MAX_FAILURES = 10;
+const WINDOW_MS = 15 * 60 * 1000;
+
 const loginSchema = z.object({
   email: z.string().trim().email("Valid email is required"),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -27,8 +31,19 @@ export async function POST(request: Request) {
       return apiError("Invalid email or password", 401);
     }
 
+    const failure = { userId: user.id, action: "AUTH_LOGIN_FAILED" };
+    const failures = await prisma.auditLog.count({
+      where: { ...failure, createdAt: { gte: new Date(Date.now() - WINDOW_MS) } },
+    });
+    if (failures >= MAX_FAILURES) {
+      return apiError("Too many wrong passwords. Try again in 15 minutes.", 429);
+    }
+
     const valid = await verifyPassword(parsed.password, user.passwordHash);
     if (!valid) {
+      await prisma.auditLog.create({
+        data: { ...failure, entityType: "user", entityId: user.id },
+      });
       return apiError("Invalid email or password", 401);
     }
 
