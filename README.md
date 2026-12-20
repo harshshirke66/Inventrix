@@ -19,6 +19,16 @@
 
 In a small warehouse, the stock register and the actual shelves slowly stop matching. After that, people rely on memory and phone calls. **Inventrix gives every box a barcode, every shelf a place on the map, and every late order a follow-up call.**
 
+## ▶️ Watch it in action
+
+<p align="center">
+  <a href="https://youtu.be/581XuJeKeWc"><img src=".github/readme/video-cover.jpg" alt="Lost a box? AI shows where. Watch the Inventrix video" width="82%"></a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/581XuJeKeWc"><img src="https://img.shields.io/badge/Watch_on_YouTube-DA1B2C?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch on YouTube"></a>
+</p>
+
 ## 🗺️ See the warehouse, not a spreadsheet
 
 Upload a blueprint or photos, or just type how many racks you have. You get a warehouse you can walk around in 3D, or read as a flat 2D plan. Drag anything that needs correcting.
@@ -49,6 +59,55 @@ Inventrix rings the vendor inside the app, talks in Hindi or English, and writes
     </td>
   </tr>
 </table>
+
+## 📸 From the real app
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src=".github/readme/phone-best-shelf.jpg" alt="Phone screen suggesting a bin for a scanned box, with reasons">
+      <p><sub>Scan a box, get the best shelf</sub></p>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src=".github/readme/phone-map.jpg" alt="The suggested bin highlighted on the 3D map on a phone">
+      <p><sub>See it on the 3D map</sub></p>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src=".github/readme/phone-call-text.jpg" alt="Live AI call with a vendor, shown as text">
+      <p><sub>The AI call, written down</sub></p>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src=".github/readme/ai-detective.jpg" alt="AI Detective marking the bins to search on the 3D map" width="100%">
+  <br><sub>AI Detective marks where to look for a missing item</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="38%" align="center" valign="top">
+      <img src=".github/readme/box-barcodes.jpg" alt="Five printable barcodes, one for each box">
+      <p><sub>One barcode per box</sub></p>
+    </td>
+    <td width="62%" align="center" valign="top">
+      <img src=".github/readme/purchase-order-qr.jpg" alt="Purchase order with a QR code">
+      <p><sub>Purchase order with a QR check</sub></p>
+    </td>
+  </tr>
+</table>
+
+## 🧠 How the smart parts work
+
+| Feature | How it decides |
+|---|---|
+| **Map from a picture** | A vision model reads the blueprint or photos and returns positions; the same data draws both 2D and 3D |
+| **Best shelf** | A score out of 100: same product nearby (35), distance to the door (25), weight (20), free space (20) |
+| **Missing item** | Ranks bins: nearness (40%), where the last handler was (30%), look-alike products (20%), unscanned boxes (10%) |
+| **Picking route** | Nearest stop first, then improved with 2-opt |
+| **Tamper check** | A SHA-256 chain of order steps, with each fingerprint sent to the Polygon Amoy testnet |
+
+The shelf, missing-item and route logic are plain, explainable algorithms. AI models handle pictures, voice and call summaries. To protect the free AI quota, map reading and voice calls have daily limits.
 
 ## 🔁 One product, start to finish
 
@@ -141,6 +200,12 @@ flowchart TB
     </td>
   </tr>
 </table>
+
+## 🏆 Built in 24 hours
+
+Inventrix was built at **Srujan 2026**, the hackathon at B. K. Birla College, Kalyan, associated with L&T EduTech.
+
+**Team:** Harsh Shirke · Kritika Singh · Ishika Belel · Prabhat Singh
 
 <br>
 
